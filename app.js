@@ -424,21 +424,27 @@ function renderProgress() {
    ${tile('Protein a day', avgP == null ? '–' : r0(avgP) + ' g', `average · good from ${pMin()} g`, '#fff', 'var(--ink)')}
    ${tile('Steps a day', avgS == null ? '–' : r0(avgS).toLocaleString('en-IN'), `average · goal ${goalNow.toLocaleString('en-IN')}`, '#fff', 'var(--ink)')}
    ${tile('Lectures done', lecs, `study time ${r1(ks.reduce((a, k) => a + studyMin(peek(k)), 0) / 60)} h`, '#fff', 'var(--ink)')}</div>
-  ${chart('Calories', kc, buckets, blab, s.kcal, 'var(--coral)', 'var(--coralL)', v => v >= s.kcal * .9 && v <= s.kcal * 1.1, 'target ' + s.kcal.toLocaleString('en-IN'))}
-  ${chart('Protein', pr, buckets, blab, s.protein, 'var(--lil)', 'var(--lilL)', v => v >= pMin(), 'good from ' + pMin() + ' g · target ' + s.protein)}
-  ${chart('Steps', st, buckets, blab, goalNow, 'var(--mint)', 'var(--mintL)', (v, g) => v >= avg(g.map(stepGoal)), 'goal ' + goalNow.toLocaleString('en-IN'))}
-  ${chart('Sleep hours', sl, buckets, blab, slT, '#7F77DD', 'var(--lilL)', v => v >= slT, 'goal ' + slT + ' h')}
-  ${chart('Study minutes', sm, buckets, blab, tgt, 'var(--lilD)', 'var(--lilL)', v => v >= tgt, 'target ' + tgt + ' min')}
+  ${chart('Calories', kc, buckets, blab, s.kcal, 'var(--coral)', 'var(--coralL)', v => v >= s.kcal * .9 && v <= s.kcal * 1.1, 'target ' + s.kcal.toLocaleString('en-IN'), v => r0(v).toLocaleString('en-IN'))}
+  ${chart('Protein', pr, buckets, blab, s.protein, 'var(--lil)', 'var(--lilL)', v => v >= pMin(), 'good from ' + pMin() + ' g · target ' + s.protein, v => r1(v))}
+  ${chart('Steps', st, buckets, blab, goalNow, 'var(--mint)', 'var(--mintL)', (v, g) => v >= avg(g.map(stepGoal)), 'goal ' + goalNow.toLocaleString('en-IN'), v => r0(v).toLocaleString('en-IN'))}
+  ${chart('Sleep hours', sl, buckets, blab, slT, '#7F77DD', 'var(--lilL)', v => v >= slT, 'goal ' + slT + ' h', v => r1(v))}
+  ${chart('Study minutes', sm, buckets, blab, tgt, 'var(--lilD)', 'var(--lilL)', v => v >= tgt, 'target ' + tgt + ' min', v => r0(v))}
   <div class="cd"><div class="rw"><p class="t">Where your food came from</p><span class="s">${tagN} items</span></div>
    ${tagN ? `<div style="display:flex;height:16px;border-radius:9px;overflow:hidden;margin:10px 0 6px">${TAGORDER.filter(t => tags[t]).map(t => `<i style="width:${tags[t] / tagN * 100}%;background:${{ home: 'var(--leaf)', swap: 'var(--mint)', cheat: 'var(--pinkM)', out: 'var(--red)' }[t]}"></i>`).join('')}</div><div>${TAGORDER.map(t => `<span class="pill" style="background:${TAGS[t][1]};color:${TAGS[t][2]};margin:3px 4px 0 0">${TAGS[t][0]} ${tags[t]}</span>`).join('')}</div>` : '<p class="empty">No meals logged in this range.</p>'}</div>
   <div class="cd"><div class="rw"><p class="t">Your year</p><span class="s">Day ${diff(S.start, tk) + 1} of ${S.goalDays}</span></div>${heatmap()}<p class="s" style="margin-top:6px">Darker means more of your goals were hit that day.</p></div>`;
 }
-function chart(title, vals, buckets, blab, target, col, pale, good, note) {
+function chart(title, vals, buckets, blab, target, col, pale, good, note, formatValue = r0) {
   const has = vals.some(v => v != null);
   const mx = Math.max(target * 1.25, ...vals.filter(v => v != null)) || 1;
   return `<div class="cd"><div class="rw"><p class="t">${title}</p><span class="s">${note}</span></div>${has ? `
-   <div style="position:relative;display:flex;align-items:flex-end;gap:${vals.length > 14 ? 2 : 5}px;height:110px;margin-top:10px">${vals.map((v, i) => `<i title="${v == null ? 'no data' : r0(v)}" style="flex:1;display:block;border-radius:${vals.length > 14 ? 3 : 7}px ${vals.length > 14 ? 3 : 7}px 3px 3px;height:${v == null ? 3 : Math.max(4, v / mx * 100)}%;background:${v == null ? '#F3E4DE' : good(v, buckets[i]) ? col : pale}"></i>`).join('')}
-   <span style="position:absolute;left:0;right:0;bottom:${target / mx * 100}%;border-top:2px dashed rgba(58,42,42,.35)"></span></div>
+   <div class="progress-chart-bars" style="gap:${vals.length > 14 ? 2 : 5}px">${vals.map((v, i) => {
+     const height = v == null ? 3 : Math.max(4, v / mx * 100);
+     const label = v == null ? '–' : formatValue(v);
+     const period = buckets[i].length;
+     const valueText = v == null ? 'No data' : period > 1 ? `Average (${period} days): ${label}` : label;
+     return `<div class="progress-chart-bar" tabindex="0" aria-label="${esc(valueText)}" style="border-radius:${vals.length > 14 ? 3 : 7}px ${vals.length > 14 ? 3 : 7}px 3px 3px;height:${height}%;background:${v == null ? '#F3E4DE' : good(v, buckets[i]) ? col : pale}"><span class="progress-chart-value" role="tooltip">${esc(valueText)}</span></div>`;
+   }).join('')}
+   <span class="progress-chart-target" style="bottom:${target / mx * 100}%"></span></div>
    <div style="display:flex;gap:${vals.length > 14 ? 2 : 5}px;margin-top:4px">${buckets.map((g, i) => `<span style="flex:1;text-align:center;font-size:11px;color:var(--mute);white-space:nowrap;overflow:visible">${blab(g, i)}</span>`).join('')}</div>` : '<p class="empty">Nothing logged in this range yet.</p>'}</div>`;
 }
 function weightChart(ks, W) {
@@ -453,10 +459,22 @@ function weightChart(ks, W) {
   }
   const area = `${d} L${P[P.length - 1][0]},140 L${P[0][0]},140 Z`;
   const shade = ks.filter(k => onPeriod(k)).map(k => `<rect x="${ks.indexOf(k) / n * 300 - 150 / n}" y="0" width="${300 / n}" height="140" fill="var(--pinkL)"/>`).join('');
+  const points = W.map((x, i) => {
+    const [px, py] = P[i], date = fmt(x.k, { day: 'numeric', month: 'short' });
+    const anchor = px < 40 ? 'start' : px > 260 ? 'end' : 'middle';
+    const labelX = px < 40 ? Math.max(2, px) : px > 260 ? Math.min(298, px) : px;
+    return `<g class="weight-point" tabindex="0" role="img" aria-label="${esc(`${x.w} recorded ${fmt(x.k, { day: 'numeric', month: 'long', year: 'numeric' })}`)}">
+      <line class="weight-guide" x1="${px}" y1="${py}" x2="${px}" y2="140"/>
+      <circle class="weight-dot" cx="${px}" cy="${py}" r="1.5"/>
+      <text class="weight-hover-label" x="${labelX}" y="${Math.max(14, py - 8)}" text-anchor="${anchor}">${esc(x.w)}</text>
+      <text class="weight-axis-date" x="${labelX}" y="158" text-anchor="${anchor}">${esc(date)}</text>
+      <circle class="weight-hit-area" cx="${px}" cy="${py}" r="10"/>
+    </g>`;
+  }).join('');
   const first = W[0], last = W[W.length - 1], ch = r1(last.w - first.w);
   return `<div class="rw" style="margin-top:6px;align-items:baseline"><span><b style="font-size:30px;font-weight:800">${last.w}</b> <span class="s">kg${last.e ? ' (estimate)' : ''}</span></span><span class="pill" style="background:${ch <= 0 ? 'var(--mintL)' : 'var(--coralL)'};color:${ch <= 0 ? 'var(--mintD)' : '#993C1D'}">${ch <= 0 ? '−' : '+'}${Math.abs(ch)} kg</span></div>
    <div style="display:flex;gap:6px;margin-top:6px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--mute);height:140px;padding:6px 0">${[hi - .4, (hi + lo) / 2, lo + .4].map(v => `<span>${r1(v)}</span>`).join('')}</div>
-   <svg viewBox="0 0 300 140" preserveAspectRatio="none" style="flex:1;height:140px;display:block" aria-label="Weight trend">${shade}<path d="${area}" fill="var(--peach)" opacity=".55"/><path d="${d}" fill="none" stroke="var(--peachD)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></div>
+   <svg viewBox="0 0 300 164" preserveAspectRatio="none" style="flex:1;height:164px;display:block;overflow:visible" aria-label="Weight trend">${shade}<path d="${area}" fill="var(--peach)" opacity=".55"/><path d="${d}" fill="none" stroke="var(--peachD)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${points}</svg></div>
    <div class="rw" style="margin-top:2px"><span class="s">${fmt(first.k, { day: 'numeric', month: 'short' })} · ${first.w} kg</span><span class="s">${fmt(last.k, { day: 'numeric', month: 'short' })}</span></div>`;
 }
 function dayScore(k) { const f = fatScore(k), m = metrics(k), parts = [f, m.study == null ? null : m.study ? 1 : 0, peek(k)?.workout ? 1 : null].filter(v => v != null); return parts.length ? avg(parts) : null; }
@@ -471,7 +489,27 @@ function heatmap() {
   }
   return `<div style="display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;margin-top:10px;aspect-ratio:53/8">${cells.join('')}</div>`;
 }
-$('v-progress').addEventListener('click', e => { const b = e.target.closest('[data-rng]'); if (b) { rng = +b.dataset.rng; renderProgress(); } });
+$('v-progress').addEventListener('click', e => {
+  const bar = e.target.closest('.progress-chart-bar');
+  if (bar) {
+    const wasShown = bar.classList.contains('show-value');
+    $('v-progress').querySelectorAll('.progress-chart-bar.show-value').forEach(x => x.classList.remove('show-value'));
+    if (!wasShown) bar.classList.add('show-value');
+    return;
+  }
+  const weightPoint = e.target.closest('.weight-point');
+  if (weightPoint) {
+    const wasSelected = weightPoint.classList.contains('selected');
+    $('v-progress').querySelectorAll('.weight-point.selected').forEach(x => x.classList.remove('selected'));
+    $('v-progress').querySelectorAll('.progress-chart-bar.show-value').forEach(x => x.classList.remove('show-value'));
+    if (!wasSelected) weightPoint.classList.add('selected');
+    return;
+  }
+  $('v-progress').querySelectorAll('.progress-chart-bar.show-value').forEach(x => x.classList.remove('show-value'));
+  $('v-progress').querySelectorAll('.weight-point.selected').forEach(x => x.classList.remove('selected'));
+  const b = e.target.closest('[data-rng]');
+  if (b) { rng = +b.dataset.rng; renderProgress(); }
+});
 R.progress = renderProgress;
 
 // ---------- CALENDAR (opens from the calendar button on Today) ----------
