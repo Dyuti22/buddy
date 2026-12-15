@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Consistency buddy</title>
+<meta name="theme-color" content="#FBD9CC">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Buddy">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#FFF8F5;--card:#fff;--ink:#3a2a2a;--mute:#8a6f68;--line:#F3E4DE;
+--peach:#FBD9CC;--peachD:#D85A30;--peachT:#712B13;--coral:#F0997B;--coralL:#FAECE7;
+--lil:#AFA9EC;--lilL:#EEEDFE;--lilD:#534AB7;--lilT:#3C3489;
+--mint:#5DCAA5;--mintL:#E1F5EE;--mintD:#0F6E56;--mintT:#085041;
+--pink:#D4537E;--pinkL:#FBEAF0;--pinkM:#F4C0D1;--pinkT:#72243E;
+--leaf:#97C459;--leafL:#EAF3DE;--leafT:#27500A;--red:#E24B4A;--redL:#FCEBEB;--redT:#791F1F}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Nunito,-apple-system,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+input,textarea,select{font-size:16px;width:100%;min-height:44px;padding:10px 12px;border-radius:14px;border:1.5px solid var(--line);background:#fff}
+:focus-visible{outline:2.5px solid var(--peachD);outline-offset:2px}
+main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(96px + env(safe-area-inset-bottom))}
+.view[hidden]{display:none}
+.hd{display:flex;justify-content:space-between;align-items:center;margin:2px 2px 12px}
+.hd h1{margin:0;font-size:28px;font-weight:800;line-height:1.1}
+.cd{margin:0 0 10px;padding:13px 14px;border-radius:22px;background:var(--card)}
+.t{margin:0;font-weight:800;font-size:16px}.s{margin:0;font-size:13px;color:var(--mute)}
+.rw{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pill{font-size:12px;padding:3px 10px;border-radius:99px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.ib{width:44px;height:44px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#fff}
+.btn{min-height:44px;padding:0 16px;border-radius:14px;font-weight:800;background:var(--peachD);color:#fff}
+.btn.sec{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px;border-radius:12px}
+.chip{display:inline-flex;align-items:center;min-height:36px;font-size:14px;padding:0 12px;border-radius:99px;margin:4px 4px 0 0;font-weight:700;background:#FFF1EC;color:#993C1D}
+.chip.on{background:var(--ink);color:#fff}
+.bar{height:9px;border-radius:9px;background:#F7EFEB;overflow:hidden}.bar i{display:block;height:100%;border-radius:9px}
+.empty{color:var(--mute);font-size:14px;margin:6px 0 0}
+svg text{font-family:Nunito,system-ui,sans-serif}
+details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-marker{display:none}
+</style>
+</head>
+<body>
+<main>
+
+<!-- TODAY -->
+<style>
+.day{background:var(--peach)}
+.rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}
+.wk{display:flex;justify-content:space-between;margin-top:8px}
+.wk button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--mintT);font-weight:700}
+.wk span{width:34px;height:34px;border-radius:50%;background:#fff;color:#9FE1CB;display:flex;align-items:center;justify-content:center;font-size:16px}
+.wk .y span{background:var(--mint);color:#fff}.wk .tdy span{box-shadow:inset 0 0 0 2px var(--mintD)}
+.wins{display:grid;grid-template-columns:86px repeat(7,minmax(0,1fr));gap:4px 2px;align-items:center;font-size:13px;margin-top:8px}
+.wins b{font-weight:700}.wins .h{text-align:center;font-size:12px;color:var(--mute)}
+.ck{width:24px;height:24px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
+.ck.y{background:#9FE1CB;color:#04342C}.ck.n{background:#F7E3DD}.ck.h{background:var(--pinkM);color:var(--pinkT)}.ck.q{border:1.5px dashed #E4C9C1}.ck.x{color:#D9C4BD}
+.td{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #F5EAE5;width:100%;text-align:left}
+.bx{width:30px;height:30px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:16px}
+.tick{width:28px;height:28px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;border:2px solid #E4D3CC;color:#fff;font-weight:800}
+.tick.on{background:var(--leaf);border-color:var(--leaf)}
+.td.done .tl{opacity:.45;text-decoration:line-through}
+.inl{display:flex;gap:8px;padding:0 0 10px 40px}
+</style>
+<section class="view" id="v-today">
+  <div class="hd"><div><p class="s" id="t-date"></p><h1>Today</h1></div><button class="ib" id="open-set" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+  <div id="t-welcome"></div>
+  <div class="cd day"><div class="rw"><div><p style="margin:0;font-size:36px;font-weight:800;color:var(--peachT);line-height:1" id="t-dayn"></p><p class="s" style="color:#993C1D" id="t-daysub"></p><p style="margin:8px 0 0;font-size:14px;font-weight:800;color:#993C1D" id="t-streak"></p></div><span id="t-dayring"></span></div></div>
+  <div class="cd"><div class="rings" id="t-rings"></div></div>
+  <div class="cd" style="background:var(--mintL)"><div class="rw"><p class="t" style="color:var(--mintT)">Workouts this week</p><span class="pill" style="background:#fff;color:var(--mintD)" id="t-wkc"></span></div><div class="wk" id="t-wk"></div><p class="s" style="margin-top:6px;color:var(--mintD)">Tap a day to tick a workout</p></div>
+  <div class="cd" style="background:var(--lilL)"><div class="rw"><p class="t" style="color:var(--lilT)">Study today</p><span class="pill" style="background:#fff;color:var(--lilD)" id="t-stc"></span></div><div id="t-st"></div></div>
+  <div class="cd"><div class="rw"><p class="t">Little wins</p><span class="s">last 7 days</span></div><div class="wins" id="t-wins"></div><p class="s" style="margin-top:8px">Heart: planned cheat meal. Dashed: still to do today. Dot: not logged.</p></div>
+  <div class="cd"><div class="rw"><p class="t">Today's to-do</p><span class="pill" style="background:var(--leafL);color:var(--leafT)" id="t-tdc"></span></div><div class="bar" style="margin:8px 0 2px"><i id="t-tdb" style="background:var(--leaf)"></i></div><div id="t-todo"></div>
+    <form id="t-addtodo" class="rw" style="margin-top:8px;flex-wrap:nowrap"><input id="t-newtodo" placeholder="Add your own to-do" aria-label="New to-do"><button class="btn sm">Add</button></form></div>
+</section>
+
+<section class="view" id="v-food" hidden></section>
+<section class="view" id="v-study" hidden></section>
+<section class="view" id="v-progress" hidden></section>
+<section class="view" id="v-cycle" hidden></section>
+<section class="view" id="v-settings" hidden></section>
+</main>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(255,255,255,.96);border-top:1px solid var(--line);padding:6px 6px calc(8px + env(safe-area-inset-bottom));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+nav div{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+nav button{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11.5px;font-weight:700;color:#B69A92;min-height:50px;justify-content:center}
+nav svg{width:46px;height:30px;padding:4px 12px;border-radius:14px}
+nav .on{color:var(--peachD)}nav .on svg{background:var(--peach)}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:#fff;border-radius:16px;padding:8px 8px 8px 16px;display:flex;gap:10px;align-items:center;transition:.2s;z-index:30;max-width:calc(100% - 32px);font-weight:700;font-size:14px}
+#toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}#toast button{color:var(--coral);font-weight:800;min-height:36px;padding:0 8px}
+</style>
+<nav aria-label="Main"><div id="nav"></div></nav>
+<div id="toast" role="status"><span></span><button id="undo">Undo</button></div>
+
+<script src="seed.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
