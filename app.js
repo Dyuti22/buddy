@@ -71,6 +71,20 @@ function fatScore(k) { // share of the day's known fat-loss checks met
   return c.length ? c.filter(Boolean).length / c.length : null;
 }
 function hasLog(k) { const d = peek(k); return !!d && (items(d).length || d.total || d.weight != null || d.steps != null || studyMin(d) > 0 || d.workout); }
+const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+const nightMin = t => { const [a, b] = t.split(':').map(Number); return (a < 12 ? a + 24 : a) * 60 + b; };
+const bedOnTime = b => nightMin(b) <= nightMin(S.settings.sleepBy);
+const fmt12 = t => { const [a, b] = t.split(':').map(Number); return `${(a % 12) || 12}:${pad(b)} ${a < 12 ? 'am' : 'pm'}`; };
+function applySleep(evts) { // results go on the morning (wake) date: bed, wake, sleep hours
+  const N = {}; let ch = false;
+  for (const t of evts) { const h = t.getHours(); if (h >= 18 || h < 4) { const wk = h >= 18 ? addK(key(t), 1) : key(t); (N[wk] ||= {}).bed = t; } else if (h < 14) { const n = (N[key(t)] ||= {}); if (!n.wake) n.wake = t; } }
+  for (const [k, n] of Object.entries(N)) {
+    const d = day(k), bed = n.bed ? hm(n.bed) : undefined, wake = n.wake && (!n.bed || n.wake > n.bed) ? hm(n.wake) : undefined;
+    const sl = n.bed && wake ? r1((n.wake - n.bed) / 36e5) : d.sleep;
+    if (d.bed !== bed || d.wake !== wake || d.sleep !== sl) { if (bed) d.bed = bed; if (wake) d.wake = wake; if (sl != null) d.sleep = sl; ch = true; }
+  }
+  return ch;
+}
 function streak() { let k = todayK(); if (!hasLog(k)) k = addK(k, -1); let n = 0; while (k >= S.start && hasLog(k)) { n++; k = addK(k, -1); } return n; }
 function workoutsWeek(k) { const ws = weekStart(k); let n = 0; for (let i = 0; i < 7; i++) if (peek(addK(ws, i))?.workout) n++; return n; }
 
@@ -136,7 +150,8 @@ function todos(k) {
   ];
   for (const c of S.courses) { const mins = d.study?.[c.id] || 0, nx = c.lectures.find(x => !x.done && !x.skipped); list.push({ id: 'study-' + c.id, ic: c.id === 'java' ? ICON.cup : ICON.book, l: `${c.name} · ${c.daily >= 60 ? r1(c.daily / 60) + ' h' : c.daily + ' min'}`, sub: `${nx ? '#' + nx.n + ' ' + nx.t : 'Course done'} · ${mins} of ${c.daily} min`, done: mins >= c.daily, c: 'lil', goStudy: 1 }); }
   const [hh, mm] = s.sleepBy.split(':').map(Number), sb = `${(hh % 12) || 12}:${pad(mm)}`;
-  list.push({ id: 'sleep', ic: ICON.zzz, l: `Phone down, Sleep Focus on by ${sb}`, sub: d.sleep != null ? d.sleep + ' h sleep logged' : 'Tick when you head to bed', done: !!d.todo?.sleep, c: 'pink', toggle: 'sleep' });
+  const tn = peek(addK(k, 1))?.bed, lastNight = d.bed ? `Last night ${fmt12(d.bed)}${d.wake ? ' – ' + fmt12(d.wake) : ''}${d.sleep != null ? ' · ' + d.sleep + ' h' : ''}` : (d.sleep != null ? d.sleep + ' h sleep last night' : '');
+  list.push({ id: 'sleep', ic: ICON.zzz, l: `Phone down by ${sb}`, sub: tn ? `Down at ${fmt12(tn)}${bedOnTime(tn) ? ', on time!' : ', a bit late'}` : (lastNight || 'Double-tap the back of your phone when you put it down'), done: !!d.todo?.sleep || (!!tn && bedOnTime(tn)), c: 'pink', toggle: 'sleep' });
   for (const x of (d.todos || [])) list.push({ id: 'c-' + x.id, ic: ICON.star, l: x.t, sub: 'Your to-do', done: !!x.done, c: 'peach', custom: x.id });
   return list;
 }
@@ -164,7 +179,7 @@ function renderToday() {
   $('t-st').innerHTML = S.courses.map(c => { const mins = d.study?.[c.id] || 0, nx = c.lectures.find(x => !x.done && !x.skipped); return `<div style="margin-top:8px"><div class="rw"><span style="font-weight:800;font-size:14px;color:var(--lilT)">${esc(c.name)}</span><span class="s">${mins} / ${c.daily} min</span></div><div class="bar" style="background:#fff;margin-top:4px"><i style="width:${Math.min(100, mins / c.daily * 100)}%;background:var(--lil)"></i></div><p class="s" style="margin-top:3px">Up next: ${nx ? '#' + nx.n + ' ' + esc(nx.t) : 'all done'}</p></div>`; }).join('');
   // little wins
   const days = [...Array(7)].map((_, i) => addK(k, i - 6));
-  const rows = [['Calories', x => metrics(x).cal], ['Protein', x => metrics(x).prot], ['Steps', x => metrics(x).steps], ['Home food', x => metrics(x).food], ['Workout', x => peek(x)?.workout ? true : (x === k || x < S.settings.studyStart ? null : (hasLog(x) ? false : null))], ['Study', x => metrics(x).study]];
+  const rows = [['Calories', x => metrics(x).cal], ['Protein', x => metrics(x).prot], ['Steps', x => metrics(x).steps], ['Home food', x => metrics(x).food], ['Workout', x => peek(x)?.workout ? true : (x === k || x < S.settings.studyStart ? null : (hasLog(x) ? false : null))], ['Study', x => metrics(x).study], ['Bedtime', x => { const b = peek(addK(x, 1))?.bed; return b ? bedOnTime(b) : null; }]];
   let g = '<span></span>' + days.map(x => `<span class="h" style="${x === k ? 'font-weight:800;color:var(--ink)' : ''}">${fmt(x, { weekday: 'narrow' })}</span>`).join('');
   for (const [l, f] of rows) g += `<b>${l}</b>` + days.map(x => { const v = f(x); const c = v === 'cheat' ? 'h' : v === true ? 'y' : (x === k ? 'q' : v === false ? 'n' : 'x'); return `<span class="ck ${c}">${c === 'y' ? ICON.check : c === 'h' ? ICON.heart : c === 'x' ? '·' : ''}</span>`; }).join('');
   $('t-wins').innerHTML = g;
@@ -458,6 +473,9 @@ async function pull() {
     // steps sent by the iPhone Shortcut from Apple Health
     const hr = await c.from('health').select('date,steps').gte('date', addK(todayK(), -60));
     if (!hr.error && hr.data) { let ch = 0; for (const r of hr.data) if (r.steps != null && peek(r.date)?.steps !== r.steps) { day(r.date).steps = r.steps; ch++; } if (ch) { save(); render(); } }
+    // Back Tap sleep taps: evening taps (6 pm–4 am) = phone down, morning taps (4 am–2 pm) = woke up
+    const se = await c.from('sleep_events').select('ts').gte('ts', parse(addK(todayK(), -45)).toISOString()).order('ts');
+    if (!se.error && se.data && applySleep(se.data.map(r => new Date(r.ts)))) { save(); render(); }
   } catch (e) { setSync('Offline, will sync later'); }
 }
 saveHook = () => { if (!syncCfg().url) return; clearTimeout(pushT); pushT = setTimeout(push, 1500); };
