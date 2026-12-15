@@ -455,6 +455,9 @@ async function pull() {
     if (error) { setSync("Couldn't sync: " + error.message); return; }
     if (data && data.data && (data.data.savedAt || 0) > (S.savedAt || 0)) { S = data.data; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } render(); setSync('Updated from the cloud'); }
     else await push();
+    // steps sent by the iPhone Shortcut from Apple Health
+    const hr = await c.from('health').select('date,steps').gte('date', addK(todayK(), -60));
+    if (!hr.error && hr.data) { let ch = 0; for (const r of hr.data) if (r.steps != null && peek(r.date)?.steps !== r.steps) { day(r.date).steps = r.steps; ch++; } if (ch) { save(); render(); } }
   } catch (e) { setSync('Offline, will sync later'); }
 }
 saveHook = () => { if (!syncCfg().url) return; clearTimeout(pushT); pushT = setTimeout(push, 1500); };
