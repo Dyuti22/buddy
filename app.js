@@ -443,7 +443,7 @@ let sb = null, syncMsg = '', pushT = 0;
 function setSync(m) { syncMsg = m; const x = $('sync-msg'); if (x) x.textContent = m; }
 async function client() {
   if (sb) return sb; const c = syncCfg(); if (!c.url || !c.key) return null;
-  if (!window.supabase) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  if (!window.supabase) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'supabase.js'; s.onload = res; s.onerror = rej; setTimeout(() => rej(new Error('timeout')), 15000); document.head.appendChild(s); });
   sb = window.supabase.createClient(c.url, c.key, { auth: { persistSession: true, storageKey: 'buddy.auth' } }); return sb;
 }
 async function session() { const c = await client(); if (!c) return null; const { data } = await c.auth.getSession(); return data.session; }
@@ -478,7 +478,7 @@ function renderSettings() {
   <div class="cd"><p class="t">Cloud sync</p><p class="s">Saves your data to your own free Supabase project, so it's backed up and a Home Screen widget can read it. The setup guide explains each step.</p>
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
-    <p class="s" id="sync-msg" style="margin-top:6px">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
+    <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
@@ -497,8 +497,10 @@ $('v-settings').addEventListener('click', async e => {
   if (b.id === 'bk-cp') { try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied'); } catch (er) { toast("Couldn't copy. Use Download backup."); } return; }
   if (b.id === 'bk-rs') { restore($('bk-in').value); return; }
   if (['sy-in', 'sy-up', 'sy-now', 'sy-out'].includes(b.id)) {
-    const cfg = { url: $('sy-url').value.trim().replace(/\/$/, ''), key: $('sy-key').value.trim(), email: $('sy-email').value.trim() };
-    if (!/^https:\/\//.test(cfg.url) || !cfg.key) { setSync('Add your project URL and anon key first'); return; }
+    let u = $('sy-url').value.trim().replace(/\s+/g, '').replace(/\/+$/, ''); if (u && !/^https?:\/\//.test(u)) u = 'https://' + u;
+    const cfg = { url: u, key: $('sy-key').value.replace(/\s+/g, ''), email: $('sy-email').value.trim() };
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(cfg.url) || !cfg.key) { setSync('Check the project URL (https://….supabase.co) and the anon key'); toast('Check the project URL and key'); return; }
+    $('sy-url').value = cfg.url; setSync('Working…');
     const old = syncCfg(); if (old.url !== cfg.url || old.key !== cfg.key) sb = null; try { localStorage.setItem(SYNCK, JSON.stringify(cfg)); } catch (er) { }
     try {
       const c = await client(), pw = $('sy-pw').value;
@@ -506,13 +508,14 @@ $('v-settings').addEventListener('click', async e => {
       if (b.id === 'sy-in' || b.id === 'sy-up') {
         if (!cfg.email || pw.length < 6) { setSync('Enter your email and a password of 6 or more characters'); return; }
         const { error } = b.id === 'sy-in' ? await c.auth.signInWithPassword({ email: cfg.email, password: pw }) : await c.auth.signUp({ email: cfg.email, password: pw });
-        if (error) { setSync(error.message); return; } $('sy-pw').value = '';
-        if (b.id === 'sy-up' && !(await session())) { setSync('Account created. Confirm the email Supabase sent you, then tap Sign in.'); return; }
+        if (error) { setSync(error.message); toast(error.message); return; } $('sy-pw').value = '';
+        if (b.id === 'sy-up' && !(await session())) { setSync('Account created. Open the confirmation email from Supabase, then come back and tap Sign in.'); toast('Account created. Check your email.'); return; }
       }
       setSync('Syncing…'); await pull();
-    } catch (er) { setSync("Couldn't reach Supabase. Check the URL and your connection."); }
+    } catch (er) { setSync("Couldn't reach Supabase. Check the URL and your connection."); toast("Couldn't reach Supabase"); }
   }
 });
+$('v-settings').addEventListener('input', e => { const i = e.target; if (!['sy-url', 'sy-key', 'sy-email'].includes(i.id)) return; const c = syncCfg(); c[{ 'sy-url': 'url', 'sy-key': 'key', 'sy-email': 'email' }[i.id]] = i.value.trim().replace(/\s+/g, ''); try { localStorage.setItem(SYNCK, JSON.stringify(c)); } catch (er) { } });
 $('v-settings').addEventListener('submit', e => { e.preventDefault(); if (e.target.id !== 'st-stepf') return; const v = r0(num($('st-step').value) || 0); if (v < 500) return; const k = todayK(); S.stepGoals = S.stepGoals.filter(g => g.from !== k); S.stepGoals.push({ from: k, goal: v }); save(); renderSettings(); toast(`Step goal is now ${v.toLocaleString('en-IN')}. You've got this!`); });
 R.settings = renderSettings;
 
@@ -532,7 +535,7 @@ document.addEventListener('change', async e => { const i = e.target; if (!i.matc
   if (done.length) { save(); setTimeout(() => toast('Updated from Health: ' + done.join(', ')), 300); }
   try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { }
 })();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (syncCfg().url) pull(); render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (syncCfg().url) pull(); if (tab !== 'settings') render(); } });
 if (syncCfg().url) pull();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 try { navigator.storage?.persist?.(); } catch (e) { }
