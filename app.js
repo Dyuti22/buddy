@@ -134,6 +134,7 @@ function go(t) {
 }
 $('nav').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.tab); };
 $('open-set').onclick = () => go('settings');
+$('open-cal').onclick = () => { calM = null; calSel = null; go('calendar'); };
 
 // ---------- TODAY ----------
 let openInput = null;
@@ -153,6 +154,7 @@ function todos(k) {
   const tn = peek(addK(k, 1))?.bed, lastNight = d.bed ? `Last night ${fmt12(d.bed)}${d.wake ? ' – ' + fmt12(d.wake) : ''}${d.sleep != null ? ' · ' + d.sleep + ' h' : ''}` : (d.sleep != null ? d.sleep + ' h sleep last night' : '');
   list.push({ id: 'sleep', ic: ICON.zzz, l: `Phone down by ${sb}`, sub: tn ? `Down at ${fmt12(tn)}${bedOnTime(tn) ? ', on time!' : ', a bit late'}` : (lastNight || 'Double-tap the back of your phone when you put it down'), done: !!d.todo?.sleep || (!!tn && bedOnTime(tn)), c: 'pink', toggle: 'sleep' });
   for (const x of (d.todos || [])) list.push({ id: 'c-' + x.id, ic: ICON.star, l: x.t, sub: 'Your to-do', done: !!x.done, c: 'peach', custom: x.id });
+  for (const x of list) if (!x.custom && x.toggle !== 'workout' && d.todo && typeof d.todo[x.id] === 'boolean') { x.auto = x.done; x.done = d.todo[x.id]; }
   return list;
 }
 function mealSub(d, m) { const its = d.meals?.[m] || []; if (!its.length) return 'Tap to log'; const k = its.reduce((a, i) => a + (i.kcal || 0), 0), p = its.reduce((a, i) => a + (i.p || 0), 0); return its.map(i => i.n).slice(0, 3).join(', ') + (k ? ` · ${r0(k)} kcal · ${r1(p)} g` : ''); }
@@ -186,17 +188,25 @@ function renderToday() {
   // to-do
   const L = todos(k), dn = L.filter(x => x.done).length;
   $('t-tdc').textContent = `${dn} of ${L.length}`; $('t-tdb').style.width = (dn / L.length * 100) + '%';
-  $('t-todo').innerHTML = L.map(x => { const [bg, fg] = COL[x.c]; return `<div><button class="td ${x.done ? 'done' : ''}" data-todo="${x.id}"><span class="bx" style="background:${bg};color:${fg}">${x.ic}</span><span style="flex:1"><span class="tl" style="display:block;font-size:15px;font-weight:800">${esc(x.l)}</span><span class="s" style="display:block">${esc(x.sub)}</span></span><span class="tick ${x.done ? 'on' : ''}">${x.done ? ICON.check : ''}</span></button>${openInput === x.id ? `<form class="inl" data-inl="${x.input}"><input id="inl-v" inputmode="decimal" placeholder="${x.input === 'weight' ? 'Weight in kg' : 'Steps today'}" value="${d[x.input] ?? ''}"><button class="btn sm">Save</button></form>` : ''}</div>`; }).join('');
+  $('t-todo').innerHTML = L.map(x => { const [bg, fg] = COL[x.c]; return `<div><div class="td ${x.done ? 'done' : ''}"><button data-todo="${x.id}" style="flex:1;display:flex;gap:10px;align-items:center;text-align:left;min-height:44px"><span class="bx" style="background:${bg};color:${fg}">${x.ic}</span><span style="flex:1"><span class="tl" style="display:block;font-size:15px;font-weight:800">${esc(x.l)}</span><span class="s" style="display:block">${esc(x.sub)}</span></span></button><button class="tick ${x.done ? 'on' : ''}" data-tick="${x.id}" aria-label="${x.done ? 'Untick' : 'Tick'} ${esc(x.l)}" style="width:36px;height:36px">${x.done ? ICON.check : ''}</button></div>${openInput === x.id ? `<form class="inl" data-inl="${x.input}"><input id="inl-v" inputmode="decimal" placeholder="${x.input === 'weight' ? 'Weight in kg' : 'Steps today'}" value="${d[x.input] ?? ''}"><button class="btn sm">Save</button></form>` : ''}</div>`; }).join('');
 }
 $('t-wk').onclick = e => { const b = e.target.closest('[data-wk]'); if (!b || b.disabled) return; const d = day(b.dataset.wk); d.workout = !d.workout; save(); render(); if (d.workout) toast('Workout ticked. Nice!', () => { d.workout = false; }); };
 $('t-todo').onclick = e => {
+  const tk = e.target.closest('[data-tick]');
+  if (tk) { // the circle always ticks or unticks, overriding what the app worked out
+    const x = todos(todayK()).find(t => t.id === tk.dataset.tick), d = day(todayK());
+    if (x.custom) { const c = d.todos.find(t => t.id === x.custom); if (c) c.done = !c.done; }
+    else if (x.toggle === 'workout') d.workout = !d.workout;
+    else { d.todo ||= {}; const want = !x.done, auto = x.auto ?? (typeof d.todo[x.id] === 'boolean' ? !d.todo[x.id] : x.done); if (want === auto) delete d.todo[x.id]; else d.todo[x.id] = want; }
+    save(); render(); return;
+  }
   const b = e.target.closest('[data-todo]'); if (!b) return;
   const x = todos(todayK()).find(t => t.id === b.dataset.todo), d = day(todayK());
   if (x.input) { openInput = openInput === x.id ? null : x.id; renderToday(); const i = $('inl-v'); if (i) i.focus(); return; }
   if (x.goFood) { foodDate = todayK(); addMeal = x.id; go('food'); return; }
   if (x.goStudy) { go('study'); return; }
   if (x.toggle === 'workout') d.workout = !d.workout;
-  else if (x.toggle === 'sleep') { d.todo ||= {}; d.todo.sleep = !d.todo.sleep; }
+  else if (x.toggle === 'sleep') { d.todo ||= {}; d.todo.sleep = !x.done; }
   else if (x.custom) { const c = d.todos.find(t => t.id === x.custom); if (c) c.done = !c.done; }
   save(); render();
 };
@@ -403,6 +413,7 @@ function renderProgress() {
   const avgK = avg(ks.map(k => totals(k)?.kcal)), avgP = avg(ks.map(k => totals(k)?.p)), avgS = avg(ks.map(k => peek(k)?.steps));
   $('v-progress').innerHTML = `<div class="hd"><div><p class="s">${fmt(from, { day: 'numeric', month: 'short' })} – today</p><h1>Progress</h1></div></div>
   <div style="display:flex;gap:6px;overflow-x:auto;margin:0 -2px 10px;padding:0 2px;scrollbar-width:none">${RANGES.map((r, i) => `<button class="chip ${i === rng ? 'on' : ''}" data-rng="${i}" style="flex:none;margin:0">${r[0]}</button>`).join('')}</div>
+  <div class="cd"><div class="rw"><p class="t">Weight</p><span class="s">pink: period days</span></div>${weightChart(ks, W)}</div>
   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px">
    ${tile('Fat loss consistency', fat == null ? '–' : r0(fat * 100) + '%', fatN ? `across ${fatN} logged days` : 'nothing logged yet', 'var(--coralL)', '#993C1D')}
    ${tile('Job switch consistency', job == null ? '–' : r0(job * 100) + '%', sks.length ? `study goal hit ${sMet} of ${sks.length} days` : 'starts today', 'var(--lilL)', 'var(--lilD)')}
@@ -416,7 +427,6 @@ function renderProgress() {
   ${chart('Protein', pr, buckets, blab, s.protein, 'var(--lil)', 'var(--lilL)', v => v >= pMin(), 'good from ' + pMin() + ' g · target ' + s.protein)}
   ${chart('Steps', st, buckets, blab, goalNow, 'var(--mint)', 'var(--mintL)', (v, g) => v >= avg(g.map(stepGoal)), 'goal ' + goalNow.toLocaleString('en-IN'))}
   ${chart('Study minutes', sm, buckets, blab, tgt, 'var(--lilD)', 'var(--lilL)', v => v >= tgt, 'target ' + tgt + ' min')}
-  <div class="cd"><div class="rw"><p class="t">Weight</p><span class="s">pink: period days</span></div>${weightChart(ks, W)}</div>
   <div class="cd"><div class="rw"><p class="t">Where your food came from</p><span class="s">${tagN} items</span></div>
    ${tagN ? `<div style="display:flex;height:16px;border-radius:9px;overflow:hidden;margin:10px 0 6px">${TAGORDER.filter(t => tags[t]).map(t => `<i style="width:${tags[t] / tagN * 100}%;background:${{ home: 'var(--leaf)', swap: 'var(--mint)', cheat: 'var(--pinkM)', out: 'var(--red)' }[t]}"></i>`).join('')}</div><div>${TAGORDER.map(t => `<span class="pill" style="background:${TAGS[t][1]};color:${TAGS[t][2]};margin:3px 4px 0 0">${TAGS[t][0]} ${tags[t]}</span>`).join('')}</div>` : '<p class="empty">No meals logged in this range.</p>'}</div>
   <div class="cd"><div class="rw"><p class="t">Your year</p><span class="s">Day ${diff(S.start, tk) + 1} of ${S.goalDays}</span></div>${heatmap()}<p class="s" style="margin-top:6px">Darker means more of your goals were hit that day.</p></div>`;
@@ -431,25 +441,69 @@ function chart(title, vals, buckets, blab, target, col, pale, good, note) {
 }
 function weightChart(ks, W) {
   if (W.length < 2) return '<p class="empty">Log your weight on two or more days to see a trend.</p>';
-  const ws = W.map(x => x.w), lo = Math.min(...ws) - .3, hi = Math.max(...ws) + .3, n = ks.length - 1 || 1;
-  const X = k => ks.indexOf(k) / n * 300, Y = w => 8 + (hi - w) / (hi - lo) * 104;
-  const shade = ks.filter(k => onPeriod(k)).map(k => `<rect x="${X(k) - 150 / n}" y="0" width="${300 / n}" height="120" fill="var(--pinkL)"/>`).join('');
-  return `<div style="display:flex;gap:6px;margin-top:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--mute);height:120px;padding:4px 0">${[hi - .3, (hi + lo) / 2, lo + .3].map(v => `<span>${r1(v)}</span>`).join('')}</div>
-   <svg viewBox="0 0 300 120" preserveAspectRatio="none" style="flex:1;height:120px;display:block" aria-label="Weight trend">${shade}<polyline fill="none" stroke="var(--peachD)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="${W.map(x => X(x.k) + ',' + Y(x.w)).join(' ')}"/></svg></div>
-   <div class="rw" style="margin-top:2px"><span class="s">${fmt(ks[0], { day: 'numeric', month: 'short' })}</span><span class="s">latest ${W[W.length - 1].w} kg${W[W.length - 1].e ? ' (estimate)' : ''}</span></div>`;
+  const ws = W.map(x => x.w), lo = Math.min(...ws) - .4, hi = Math.max(...ws) + .4, n = ks.length - 1 || 1;
+  const P = W.map(x => [ks.indexOf(x.k) / n * 300, 10 + (hi - x.w) / (hi - lo) * 120]);
+  // smooth curve through every weigh-in (Catmull-Rom turned into Bezier segments)
+  let d = `M${P[0][0]},${P[0][1]}`;
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || p2, t = 6;
+    d += ` C${p1[0] + (p2[0] - p0[0]) / t},${p1[1] + (p2[1] - p0[1]) / t} ${p2[0] - (p3[0] - p1[0]) / t},${p2[1] - (p3[1] - p1[1]) / t} ${p2[0]},${p2[1]}`;
+  }
+  const area = `${d} L${P[P.length - 1][0]},140 L${P[0][0]},140 Z`;
+  const shade = ks.filter(k => onPeriod(k)).map(k => `<rect x="${ks.indexOf(k) / n * 300 - 150 / n}" y="0" width="${300 / n}" height="140" fill="var(--pinkL)"/>`).join('');
+  const first = W[0], last = W[W.length - 1], ch = r1(last.w - first.w);
+  return `<div class="rw" style="margin-top:6px;align-items:baseline"><span><b style="font-size:30px;font-weight:800">${last.w}</b> <span class="s">kg${last.e ? ' (estimate)' : ''}</span></span><span class="pill" style="background:${ch <= 0 ? 'var(--mintL)' : 'var(--coralL)'};color:${ch <= 0 ? 'var(--mintD)' : '#993C1D'}">${ch <= 0 ? '−' : '+'}${Math.abs(ch)} kg</span></div>
+   <div style="display:flex;gap:6px;margin-top:6px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--mute);height:140px;padding:6px 0">${[hi - .4, (hi + lo) / 2, lo + .4].map(v => `<span>${r1(v)}</span>`).join('')}</div>
+   <svg viewBox="0 0 300 140" preserveAspectRatio="none" style="flex:1;height:140px;display:block" aria-label="Weight trend">${shade}<path d="${area}" fill="var(--peach)" opacity=".55"/><path d="${d}" fill="none" stroke="var(--peachD)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></div>
+   <div class="rw" style="margin-top:2px"><span class="s">${fmt(first.k, { day: 'numeric', month: 'short' })} · ${first.w} kg</span><span class="s">${fmt(last.k, { day: 'numeric', month: 'short' })}</span></div>`;
 }
+function dayScore(k) { const f = fatScore(k), m = metrics(k), parts = [f, m.study == null ? null : m.study ? 1 : 0, peek(k)?.workout ? 1 : null].filter(v => v != null); return parts.length ? avg(parts) : null; }
+const scoreCol = v => v == null ? '#F1E6E1' : v >= .85 ? '#D85A30' : v >= .6 ? '#EE8A63' : v >= .35 ? '#F5B49A' : '#FBD9CC';
 function heatmap() {
   const tk = todayK(), s0 = parse(S.start), off = (s0.getDay() + 6) % 7, cells = [];
   for (let i = 0; i < off; i++) cells.push('<i style="display:block"></i>');
   for (let i = 0; i < S.goalDays; i++) {
     const k = addK(S.start, i); let c = '#F7EFEB';
-    if (k > tk) c = '#FBF5F2'; else { const f = fatScore(k), m = metrics(k), parts = [f, m.study == null ? null : m.study ? 1 : 0, peek(k)?.workout ? 1 : null].filter(v => v != null), v = parts.length ? avg(parts) : null; c = v == null ? '#F1E6E1' : v >= .85 ? '#D85A30' : v >= .6 ? '#EE8A63' : v >= .35 ? '#F5B49A' : '#FBD9CC'; }
+    if (k > tk) c = '#FBF5F2'; else c = scoreCol(dayScore(k));
     cells.push(`<i title="${k}" style="display:block;border-radius:2px;background:${c};${k === tk ? 'outline:2px solid var(--ink);outline-offset:-1px' : ''}"></i>`);
   }
   return `<div style="display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;margin-top:10px;aspect-ratio:53/8">${cells.join('')}</div>`;
 }
 $('v-progress').addEventListener('click', e => { const b = e.target.closest('[data-rng]'); if (b) { rng = +b.dataset.rng; renderProgress(); } });
 R.progress = renderProgress;
+
+// ---------- CALENDAR (opens from the calendar button on Today) ----------
+let calM = null, calSel = null;
+function renderCalendar() {
+  const tk = todayK(); if (!calM) calM = tk.slice(0, 7); if (!calSel) calSel = tk;
+  const [y, mo] = calM.split('-').map(Number), first = new Date(y, mo - 1, 1), off = (first.getDay() + 6) % 7, nd = new Date(y, mo, 0).getDate();
+  let cells = '';
+  for (let i = 0; i < off; i++) cells += '<span></span>';
+  for (let dn = 1; dn <= nd; dn++) {
+    const k = `${y}-${pad(mo)}-${pad(dn)}`, fut = k > tk, pre = k < S.start, v = fut || pre ? null : dayScore(k), bg = fut ? '#FBF5F2' : pre ? '#fff' : scoreCol(v), dark = v != null && v >= .6;
+    cells += `<button data-cd="${k}" ${fut ? 'disabled' : ''} style="aspect-ratio:1;border-radius:14px;background:${bg};color:${dark ? '#fff' : fut || pre ? '#CDBAB3' : 'var(--ink)'};font-weight:800;font-size:15px;position:relative;${k === calSel ? 'box-shadow:0 0 0 2.5px var(--ink);' : ''}">${dn}${onPeriod(k) ? '<i style="position:absolute;bottom:5px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--pink)"></i>' : ''}</button>`;
+  }
+  const d = peek(calSel) || {}, m = metrics(calSel), t = m.t, n = diff(S.start, calSel) + 1, sc = dayScore(calSel);
+  const row = (l, v, ok) => `<div class="rw" style="padding:7px 0;border-top:1px solid #F5EAE5"><span class="s" style="font-size:14px">${l}</span><span style="font-weight:800">${v}${ok === true ? ' <span style="color:var(--mintD)">✓</span>' : ''}</span></div>`;
+  $('v-calendar').innerHTML = `<div class="hd"><div><button class="s" data-back style="font-weight:800;color:var(--peachD)">‹ Back to Today</button><h1>Calendar</h1></div></div>
+  <div class="cd"><div class="rw"><button class="ib" data-cm="-1" aria-label="Previous month" style="background:#FFF8F5">${ICON.chevL}</button><p class="t" style="font-size:18px">${first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</p><button class="ib" data-cm="1" aria-label="Next month" style="background:#FFF8F5" ${calM >= tk.slice(0, 7) ? 'disabled style="opacity:.35;background:#FFF8F5"' : ''}>${ICON.chevR}</button></div>
+    <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:10px;text-align:center">${'MTWTFSS'.split('').map(x => `<span class="s" style="font-weight:800">${x}</span>`).join('')}${cells}</div>
+    <div class="rw" style="margin-top:10px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><span class="s">Less</span>${[null, .2, .4, .7, .9].map(v => `<i style="width:16px;height:16px;border-radius:5px;background:${scoreCol(v)};display:inline-block"></i>`).join('')}<span class="s">More goals hit</span><span class="s" style="margin-left:auto"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--pink)"></i> period</span></div></div>
+  <div class="cd"><div class="rw"><p class="t">${fmt(calSel, { weekday: 'long', day: 'numeric', month: 'long' })}</p>${calSel >= S.start ? `<span class="pill" style="background:var(--peach);color:var(--peachT)">Day ${n}</span>` : ''}</div>
+    ${sc != null ? `<div class="bar" style="margin:8px 0 4px"><i style="width:${r0(sc * 100)}%;background:var(--peachD)"></i></div><p class="s">${r0(sc * 100)}% of that day's goals hit</p>` : '<p class="s" style="margin-top:4px">Nothing logged that day.</p>'}
+    ${row('Calories', t ? r0(t.kcal).toLocaleString('en-IN') + ' kcal' : '–', m.cal)}${row('Protein', t && t.p != null ? r0(t.p) + ' g' : '–', m.prot)}${row('Steps', d.steps != null ? d.steps.toLocaleString('en-IN') : '–', m.steps)}
+    ${row('Food', m.food === null ? '–' : m.food === 'cheat' ? 'Home + planned cheat' : m.food ? 'All on plan' : 'Off plan', !!m.food)}${row('Weight', d.weight != null ? d.weight + ' kg' : '–')}${row('Workout', d.workout ? 'Done' : '–', d.workout || undefined)}
+    ${row('Study', calSel >= S.settings.studyStart ? studyMin(d) + ' min' : '–', m.study || undefined)}${row('Sleep', d.bed ? fmt12(d.bed) + (d.wake ? ' – ' + fmt12(d.wake) : '') : d.sleep != null ? d.sleep + ' h' : '–')}
+    <button class="btn sm sec" data-openfood style="margin-top:10px">Open this day in Food</button></div>`;
+}
+$('v-calendar').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.hasAttribute('data-back')) return go('today');
+  if (b.dataset.cm) { const [y, m] = calM.split('-').map(Number), d = new Date(y, m - 1 + +b.dataset.cm, 1); calM = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; return renderCalendar(); }
+  if (b.dataset.cd) { calSel = b.dataset.cd; return renderCalendar(); }
+  if (b.hasAttribute('data-openfood')) { foodDate = calSel; addMeal = null; go('food'); }
+});
+R.calendar = renderCalendar;
 
 // ---------- SETTINGS, BACKUP, SYNC ----------
 const SYNCK = 'buddy.sync';
@@ -559,5 +613,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 try { navigator.storage?.persist?.(); } catch (e) { }
 
 // ---------- start ----------
-go(['food', 'study', 'progress', 'cycle', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today');
+go(['food', 'study', 'progress', 'cycle', 'settings', 'calendar'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today');
 }

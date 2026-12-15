@@ -63,7 +63,7 @@ details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-
 .wins b{font-weight:700}.wins .h{text-align:center;font-size:12px;color:var(--mute)}
 .ck{width:24px;height:24px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
 .ck.y{background:#9FE1CB;color:#04342C}.ck.n{background:#F7E3DD}.ck.h{background:var(--pinkM);color:var(--pinkT)}.ck.q{border:1.5px dashed #E4C9C1}.ck.x{color:#D9C4BD}
-.td{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #F5EAE5;width:100%;text-align:left}
+.td{display:flex;gap:6px;align-items:center;padding:7px 0;border-top:1px solid #F5EAE5;width:100%}
 .bx{width:30px;height:30px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:16px}
 .tick{width:28px;height:28px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;border:2px solid #E4D3CC;color:#fff;font-weight:800}
 .tick.on{background:var(--leaf);border-color:var(--leaf)}
@@ -71,13 +71,13 @@ details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-
 .inl{display:flex;gap:8px;padding:0 0 10px 40px}
 </style>
 <section class="view" id="v-today">
-  <div class="hd"><div><p class="s" id="t-date"></p><h1>Today</h1></div><button class="ib" id="open-set" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+  <div class="hd"><div><p class="s" id="t-date"></p><h1>Today</h1></div><div class="rw"><button class="ib" id="open-cal" aria-label="Calendar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></button><button class="ib" id="open-set" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div></div>
   <div id="t-welcome"></div>
   <div class="cd day"><div class="rw"><div><p style="margin:0;font-size:36px;font-weight:800;color:var(--peachT);line-height:1" id="t-dayn"></p><p class="s" style="color:#993C1D" id="t-daysub"></p><p style="margin:8px 0 0;font-size:14px;font-weight:800;color:#993C1D" id="t-streak"></p></div><span id="t-dayring"></span></div></div>
   <div class="cd"><div class="rings" id="t-rings"></div></div>
+  <div class="cd"><div class="rw"><p class="t">Little wins</p><span class="s">last 7 days</span></div><div class="wins" id="t-wins"></div><p class="s" style="margin-top:8px">Heart: planned cheat meal. Dashed: still to do today. Dot: not logged.</p></div>
   <div class="cd" style="background:var(--mintL)"><div class="rw"><p class="t" style="color:var(--mintT)">Workouts this week</p><span class="pill" style="background:#fff;color:var(--mintD)" id="t-wkc"></span></div><div class="wk" id="t-wk"></div><p class="s" style="margin-top:6px;color:var(--mintD)">Tap a day to tick a workout</p></div>
   <div class="cd" style="background:var(--lilL)"><div class="rw"><p class="t" style="color:var(--lilT)">Study today</p><span class="pill" style="background:#fff;color:var(--lilD)" id="t-stc"></span></div><div id="t-st"></div></div>
-  <div class="cd"><div class="rw"><p class="t">Little wins</p><span class="s">last 7 days</span></div><div class="wins" id="t-wins"></div><p class="s" style="margin-top:8px">Heart: planned cheat meal. Dashed: still to do today. Dot: not logged.</p></div>
   <div class="cd"><div class="rw"><p class="t">Today's to-do</p><span class="pill" style="background:var(--leafL);color:var(--leafT)" id="t-tdc"></span></div><div class="bar" style="margin:8px 0 2px"><i id="t-tdb" style="background:var(--leaf)"></i></div><div id="t-todo"></div>
     <form id="t-addtodo" class="rw" style="margin-top:8px;flex-wrap:nowrap"><input id="t-newtodo" placeholder="Add your own to-do" aria-label="New to-do"><button class="btn sm">Add</button></form></div>
 </section>
@@ -87,6 +87,7 @@ details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-
 <section class="view" id="v-progress" hidden></section>
 <section class="view" id="v-cycle" hidden></section>
 <section class="view" id="v-settings" hidden></section>
+<section class="view" id="v-calendar" hidden></section>
 </main>
 
 <style>
