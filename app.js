@@ -462,19 +462,17 @@ function weightChart(ks, W) {
   const points = W.map((x, i) => {
     const [px, py] = P[i], date = fmt(x.k, { day: 'numeric', month: 'short' });
     const anchor = px < 40 ? 'start' : px > 260 ? 'end' : 'middle';
-    const labelX = px < 40 ? Math.max(2, px) : px > 260 ? Math.min(298, px) : px;
-    return `<g class="weight-point" tabindex="0" role="img" aria-label="${esc(`${x.w} recorded ${fmt(x.k, { day: 'numeric', month: 'long', year: 'numeric' })}`)}">
-      <line class="weight-guide" x1="${px}" y1="${py}" x2="${px}" y2="140"/>
-      <circle class="weight-dot" cx="${px}" cy="${py}" r="1.5"/>
-      <text class="weight-hover-label" x="${labelX}" y="${Math.max(14, py - 8)}" text-anchor="${anchor}">${esc(x.w)}</text>
-      <text class="weight-axis-date" x="${labelX}" y="158" text-anchor="${anchor}">${esc(date)}</text>
-      <circle class="weight-hit-area" cx="${px}" cy="${py}" r="10"/>
-    </g>`;
+    return `<button class="weight-point${anchor === 'start' ? ' edge-start' : anchor === 'end' ? ' edge-end' : ''}" type="button" aria-label="${esc(`${x.w} recorded ${fmt(x.k, { day: 'numeric', month: 'long', year: 'numeric' })}`)}" style="left:${px / 300 * 100}%;top:${py}px">
+      <span class="weight-guide" style="height:${140 - py}px"></span>
+      <span class="weight-dot"></span>
+      <span class="weight-hover-label">${esc(x.w)}</span>
+      <span class="weight-axis-date" style="top:${152 - py}px">${esc(date)}</span>
+    </button>`;
   }).join('');
   const first = W[0], last = W[W.length - 1], ch = r1(last.w - first.w);
   return `<div class="rw" style="margin-top:6px;align-items:baseline"><span><b style="font-size:30px;font-weight:800">${last.w}</b> <span class="s">kg${last.e ? ' (estimate)' : ''}</span></span><span class="pill" style="background:${ch <= 0 ? 'var(--mintL)' : 'var(--coralL)'};color:${ch <= 0 ? 'var(--mintD)' : '#993C1D'}">${ch <= 0 ? '−' : '+'}${Math.abs(ch)} kg</span></div>
    <div style="display:flex;gap:6px;margin-top:6px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--mute);height:140px;padding:6px 0">${[hi - .4, (hi + lo) / 2, lo + .4].map(v => `<span>${r1(v)}</span>`).join('')}</div>
-   <svg viewBox="0 0 300 164" preserveAspectRatio="none" style="flex:1;height:164px;display:block;overflow:visible" aria-label="Weight trend">${shade}<path d="${area}" fill="var(--peach)" opacity=".55"/><path d="${d}" fill="none" stroke="var(--peachD)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${points}</svg></div>
+   <div class="weight-plot"><svg viewBox="0 0 300 164" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible" aria-label="Weight trend">${shade}<path d="${area}" fill="var(--peach)" opacity=".55"/><path d="${d}" fill="none" stroke="var(--peachD)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>${points}</div></div>
    <div class="rw" style="margin-top:2px"><span class="s">${fmt(first.k, { day: 'numeric', month: 'short' })} · ${first.w} kg</span><span class="s">${fmt(last.k, { day: 'numeric', month: 'short' })}</span></div>`;
 }
 function dayScore(k) { const f = fatScore(k), m = metrics(k), parts = [f, m.study == null ? null : m.study ? 1 : 0, peek(k)?.workout ? 1 : null].filter(v => v != null); return parts.length ? avg(parts) : null; }

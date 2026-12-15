@@ -50,15 +50,17 @@ svg text{font-family:Nunito,system-ui,sans-serif}
 .progress-chart-value{position:absolute;z-index:2;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);visibility:hidden;opacity:0;pointer-events:none;padding:4px 7px;border-radius:8px;background:var(--ink);color:#fff;font-size:11px;font-weight:800;line-height:1.2;white-space:nowrap;transition:opacity .12s}
 .progress-chart-bar:hover .progress-chart-value,.progress-chart-bar:focus-visible .progress-chart-value,.progress-chart-bar.show-value .progress-chart-value{visibility:visible;opacity:1}
 .progress-chart-target{position:absolute;left:0;right:0;border-top:2px dashed rgba(58,42,42,.35);pointer-events:none}
-.weight-point{cursor:pointer}
-.weight-dot{fill:var(--peachD);stroke:#fff;stroke-width:1}
-.weight-guide{stroke:var(--peachD);stroke-width:.7;stroke-dasharray:2 2}
-.weight-hover-label,.weight-axis-date{font-family:inherit;font-size:10px;font-weight:800;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:2px;stroke-linejoin:round}
-.weight-hover-label{font-size:12px}
-.weight-axis-date{font-size:9px;fill:var(--mute)}
-.weight-hover-label,.weight-axis-date,.weight-guide{visibility:hidden}
+.weight-plot{position:relative;flex:1;min-width:0;height:164px;overflow:visible}
+.weight-point{position:absolute;z-index:2;width:20px;height:20px;transform:translate(-50%,-50%);padding:0;border:0;background:transparent}
+.weight-point.edge-start,.weight-point.edge-end{transform:translate(-50%,-50%)}
+.weight-dot{position:absolute;top:50%;left:50%;width:3px;height:3px;transform:translate(-50%,-50%);border-radius:50%;background:var(--peachD)}
+.weight-guide{position:absolute;top:50%;left:50%;width:.7px;transform:translateX(-50%);background:repeating-linear-gradient(to bottom,var(--peachD) 0 2px,transparent 2px 4px);visibility:hidden}
+.weight-hover-label,.weight-axis-date{position:absolute;left:50%;font-family:inherit;font-weight:inherit;white-space:nowrap;visibility:hidden}
+.weight-hover-label{bottom:calc(100% + 1px);transform:translateX(-50%);font-size:11px;line-height:1.2;color:var(--ink)}
+.weight-axis-date{transform:translateX(-50%);font-size:9px;line-height:1;color:var(--mute)}
+.weight-point.edge-start .weight-hover-label,.weight-point.edge-start .weight-axis-date{transform:none}
+.weight-point.edge-end .weight-hover-label,.weight-point.edge-end .weight-axis-date{transform:translateX(-100%)}
 .weight-point:hover .weight-hover-label,.weight-point:hover .weight-axis-date,.weight-point:hover .weight-guide,.weight-point:focus .weight-hover-label,.weight-point:focus .weight-axis-date,.weight-point:focus .weight-guide,.weight-point.selected .weight-hover-label,.weight-point.selected .weight-axis-date,.weight-point.selected .weight-guide{visibility:visible}
-.weight-hit-area{fill:transparent;pointer-events:all}
 details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-marker{display:none}
 </style>
 </head>
