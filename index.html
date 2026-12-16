@@ -97,7 +97,10 @@ details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-
 <section class="view" id="v-today">
   <div class="hd"><div><p class="s" id="t-date"></p><h1>Today</h1></div><div class="rw"><button class="ib" id="open-cal" aria-label="Calendar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></button><button class="ib" id="open-set" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div></div>
   <div id="t-welcome"></div>
+  <div id="t-period"></div>
   <div class="cd day"><div class="rw"><div><p style="margin:0;font-size:36px;font-weight:800;color:var(--peachT);line-height:1" id="t-dayn"></p><p class="s" style="color:#993C1D" id="t-daysub"></p><p style="margin:8px 0 0;font-size:14px;font-weight:800;color:#993C1D" id="t-streak"></p></div><span id="t-dayring"></span></div></div>
+  <div id="t-pts"></div>
+  <div id="t-report"></div>
   <div class="cd"><div class="rings" id="t-rings"></div></div>
   <div class="cd"><div class="rw"><p class="t">Little wins</p><span class="s">last 7 days</span></div><div class="wins" id="t-wins"></div><p class="s" style="margin-top:8px">Heart: planned cheat meal. Dashed: still to do today. Dot: not logged.</p></div>
   <div class="cd" style="background:#FFF1EC"><div class="rw"><p class="t" style="color:#993C1D">Move breaks</p><span class="pill" style="background:#fff;color:#993C1D" id="t-mvc"></span></div><div class="mv" id="t-mv"></div><p class="s" style="margin-top:6px;color:#993C1D" id="t-mvs"></p></div>
@@ -114,6 +117,7 @@ details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-
 <section class="view" id="v-settings" hidden></section>
 <section class="view" id="v-calendar" hidden></section>
 <section class="view" id="v-workout" hidden></section>
+<section class="view" id="v-rewards" hidden></section>
 </main>
 
 <style>
