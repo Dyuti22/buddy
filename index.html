@@ -48,7 +48,11 @@ svg text{font-family:Nunito,system-ui,sans-serif}
 .progress-chart-bars{position:relative;display:flex;align-items:flex-end;height:110px;margin-top:10px}
 .progress-chart-bar{position:relative;flex:1;min-width:0;cursor:pointer}
 .progress-chart-value{position:absolute;z-index:2;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);visibility:hidden;opacity:0;pointer-events:none;padding:4px 7px;border-radius:8px;background:var(--ink);color:#fff;font-size:11px;font-weight:800;line-height:1.2;white-space:nowrap;transition:opacity .12s}
-.progress-chart-bar:hover .progress-chart-value,.progress-chart-bar:focus-visible .progress-chart-value,.progress-chart-bar.show-value .progress-chart-value{visibility:visible;opacity:1}
+@media (hover:hover){.progress-chart-bar:hover .progress-chart-value{visibility:visible;opacity:1}}
+.progress-chart-bar:focus-visible .progress-chart-value,.progress-chart-bar.show-value .progress-chart-value{visibility:visible;opacity:1}
+.progress-chart-bar{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y}
+.progress-chart-bar.edge-start .progress-chart-value{left:0;transform:none}
+.progress-chart-bar.edge-end .progress-chart-value{left:auto;right:0;transform:none}
 .progress-chart-target{position:absolute;left:0;right:0;border-top:2px dashed rgba(58,42,42,.35);pointer-events:none}
 .weight-plot{position:relative;flex:1;min-width:0;height:164px;overflow:visible}
 .weight-point{position:absolute;z-index:2;width:20px;height:20px;transform:translate(-50%,-50%);padding:0;border:0;background:transparent}

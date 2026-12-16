@@ -485,7 +485,8 @@ function chart(title, vals, buckets, blab, target, col, pale, good, note, format
      const label = v == null ? '–' : formatValue(v);
      const period = buckets[i].length;
      const valueText = v == null ? 'No data' : period > 1 ? `Average (${period} days): ${label}` : label;
-     return `<div class="progress-chart-bar" tabindex="0" aria-label="${esc(valueText)}" style="border-radius:${vals.length > 14 ? 3 : 7}px ${vals.length > 14 ? 3 : 7}px 3px 3px;height:${height}%;background:${v == null ? '#F3E4DE' : good(v, buckets[i]) ? col : pale}"><span class="progress-chart-value" role="tooltip">${esc(valueText)}</span></div>`;
+     const edge = i < 2 ? ' edge-start' : i >= vals.length - 2 ? ' edge-end' : '';
+     return `<div class="progress-chart-bar${edge}" tabindex="0" aria-label="${esc(valueText)}" style="border-radius:${vals.length > 14 ? 3 : 7}px ${vals.length > 14 ? 3 : 7}px 3px 3px;height:${height}%;background:${v == null ? '#F3E4DE' : good(v, buckets[i]) ? col : pale}"><span class="progress-chart-value" role="tooltip">${esc(valueText)}</span></div>`;
    }).join('')}
    <span class="progress-chart-target" style="bottom:${target / mx * 100}%"></span></div>
    <div style="display:flex;gap:${vals.length > 14 ? 2 : 5}px;margin-top:4px">${buckets.map((g, i) => `<span style="flex:1;text-align:center;font-size:11px;color:var(--mute);white-space:nowrap;overflow:visible">${blab(g, i)}</span>`).join('')}</div>` : '<p class="empty">Nothing logged in this range yet.</p>'}</div>`;
@@ -531,13 +532,7 @@ function heatmap() {
   return `<div style="display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;margin-top:10px;aspect-ratio:53/8">${cells.join('')}</div>`;
 }
 $('v-progress').addEventListener('click', e => {
-  const bar = e.target.closest('.progress-chart-bar');
-  if (bar) {
-    const wasShown = bar.classList.contains('show-value');
-    $('v-progress').querySelectorAll('.progress-chart-bar.show-value').forEach(x => x.classList.remove('show-value'));
-    if (!wasShown) bar.classList.add('show-value');
-    return;
-  }
+  if (e.target.closest('.progress-chart-bar')) return; // values show only while a bar is being touched
   const weightPoint = e.target.closest('.weight-point');
   if (weightPoint) {
     const wasSelected = weightPoint.classList.contains('selected');
@@ -551,6 +546,11 @@ $('v-progress').addEventListener('click', e => {
   const b = e.target.closest('[data-rng]');
   if (b) { rng = +b.dataset.rng; renderProgress(); }
 });
+// a bar's number shows while your finger is on it and hides when you let go
+{ const hideBars = () => $('v-progress').querySelectorAll('.progress-chart-bar.show-value').forEach(x => x.classList.remove('show-value'));
+  $('v-progress').addEventListener('pointerdown', e => { const bar = e.target.closest('.progress-chart-bar'); hideBars(); if (bar) bar.classList.add('show-value'); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('v-progress').addEventListener(ev, hideBars);
+  window.addEventListener('scroll', hideBars, { passive: true }); }
 R.progress = renderProgress;
 
 // ---------- CALENDAR (opens from the calendar button on Today) ----------
@@ -632,7 +632,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 12 · 16 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 13 · 16 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
