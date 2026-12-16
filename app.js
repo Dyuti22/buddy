@@ -75,8 +75,14 @@ function hasLog(k) { const d = peek(k); return !!d && (items(d).length || d.tota
 const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
 const nightMin = t => { const [a, b] = t.split(':').map(Number); return (a < 12 ? a + 24 : a) * 60 + b; };
 // bed, wake and hours are stored on the morning date; nightOf(k) is the night that began on evening k
+// move breaks: a reminder every 30 min from 11:30 to 20:00; a day counts as good from moveGoal ticks
+const MOVE = Array.from({ length: 18 }, (_, i) => { const m = 690 + i * 30; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); });
+const moveGoal = () => S.settings.moveGoal ?? 12;
+const moved = k => (peek(k)?.move || []).length;
 const nightOf = k => peek(addK(k, 1));
 const bedOnTime = b => nightMin(b) <= nightMin(S.settings.sleepBy);
+const tMin = t => { const [a, b] = t.split(':').map(Number); return a * 60 + b; };
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const fmt12 = t => { const [a, b] = t.split(':').map(Number); return `${(a % 12) || 12}:${pad(b)} ${a < 12 ? 'am' : 'pm'}`; };
 function applySleep(evts) { // results go on the morning (wake) date: bed, wake, sleep hours
   const N = {}; let ch = false;
@@ -155,6 +161,8 @@ function todos(k) {
   for (const c of S.courses) { const mins = d.study?.[c.id] || 0, nx = c.lectures.find(x => !x.done && !x.skipped); list.push({ id: 'study-' + c.id, ic: c.id === 'java' ? ICON.cup : ICON.book, l: `${c.name} · ${c.daily >= 60 ? r1(c.daily / 60) + ' h' : c.daily + ' min'}`, sub: `${nx ? '#' + nx.n + ' ' + nx.t : 'Course done'} · ${mins} of ${c.daily} min`, done: mins >= c.daily, c: 'lil', goStudy: 1 }); }
   const [hh, mm] = s.sleepBy.split(':').map(Number), sb = `${(hh % 12) || 12}:${pad(mm)}`;
   const tn = peek(addK(k, 1))?.bed, lastNight = d.bed ? `Last night ${fmt12(d.bed)}${d.wake ? ' – ' + fmt12(d.wake) : ''}${d.sleep != null ? ' · ' + d.sleep + ' h' : ''}` : (d.sleep != null ? d.sleep + ' h sleep last night' : '');
+  const mv = moved(k), mvNext = MOVE.find(t => !(d.move || []).includes(t) && nowMin() <= tMin(t) + 29);
+  list.push({ id: 'move', ic: ICON.walk, l: `Move breaks · ${mv} of ${moveGoal()}`, sub: mv >= moveGoal() ? 'Goal reached, nice!' : mvNext ? `Next one ${fmt12(mvNext)}` : 'Tap the times you got up', done: mv >= moveGoal(), c: 'coral', goMove: 1 });
   list.push({ id: 'sleep', ic: ICON.zzz, l: `Phone down by ${sb}`, sub: tn ? `Down at ${fmt12(tn)}${bedOnTime(tn) ? ', on time!' : ', a bit late'}` : (lastNight || 'Double-tap the back of your phone when you put it down'), done: !!d.todo?.sleep || (!!tn && bedOnTime(tn)), c: 'pink', toggle: 'sleep' });
   for (const x of (d.todos || [])) list.push({ id: 'c-' + x.id, ic: ICON.star, l: x.t, sub: 'Your to-do', done: !!x.done, c: 'peach', custom: x.id });
   for (const x of list) if (!x.custom && x.toggle !== 'workout' && d.todo && typeof d.todo[x.id] === 'boolean') { x.auto = x.done; x.done = d.todo[x.id]; }
@@ -164,6 +172,10 @@ function mealSub(d, m) { const its = d.meals?.[m] || []; if (!its.length) return
 const COL = { coral: ['var(--coralL)', '#993C1D'], mint: ['var(--mintL)', 'var(--mintD)'], lil: ['var(--lilL)', 'var(--lilD)'], pink: ['var(--pinkL)', '#993556'], peach: ['#FFF1EC', '#993C1D'] };
 
 function renderToday() {
+  { const k = todayK(), d = peek(k) || {}, have = d.move || [], nm = nowMin(), n = have.length;
+    $('t-mvc').textContent = `${n} / ${moveGoal()}`;
+    $('t-mv').innerHTML = MOVE.map(t => { const y = have.includes(t), now = !y && nm >= tMin(t) && nm < tMin(t) + 30, fut = nm < tMin(t) - 5; return `<button data-mv="${t}" class="${y ? 'y' : ''} ${now ? 'now' : ''}" ${fut ? 'disabled' : ''} aria-label="${fmt12(t)} move break ${y ? 'done' : 'not done'}">${fmt12(t).replace(/ (am|pm)$/, '')}</button>`; }).join('');
+    $('t-mvs').textContent = n >= moveGoal() ? `Goal hit: ${n} breaks today. Your body thanks you!` : `Tap a time when you stand up and move. ${Math.max(0, moveGoal() - n)} to go today.`; }
   $('t-welcome').innerHTML = S.blank ? `<div class="cd" style="background:var(--lilL)"><p class="t" style="color:var(--lilT)">Welcome! Load your data</p><p class="s" style="margin:4px 0 10px">Choose your private "My starting data" file, or a backup, to bring in your days, courses and cycles.</p><label class="btn" style="display:inline-flex;align-items:center;background:var(--lilD)">Choose file<input type="file" accept=".json,application/json" data-restore style="display:none"></label></div>` : '';
   const k = todayK(), s = S.settings, n = diff(S.start, k) + 1, m = metrics(k), t = m.t, d = peek(k) || {};
   $('t-date').textContent = fmt(k, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -184,7 +196,7 @@ function renderToday() {
   $('t-st').innerHTML = S.courses.map(c => { const mins = d.study?.[c.id] || 0, nx = c.lectures.find(x => !x.done && !x.skipped); return `<div style="margin-top:8px"><div class="rw"><span style="font-weight:800;font-size:14px;color:var(--lilT)">${esc(c.name)}</span><span class="s">${mins} / ${c.daily} min</span></div><div class="bar" style="background:#fff;margin-top:4px"><i style="width:${Math.min(100, mins / c.daily * 100)}%;background:var(--lil)"></i></div><p class="s" style="margin-top:3px">Up next: ${nx ? '#' + nx.n + ' ' + esc(nx.t) : 'all done'}</p></div>`; }).join('');
   // little wins
   const days = [...Array(7)].map((_, i) => addK(k, i - 6));
-  const rows = [['Calories', x => metrics(x).cal], ['Protein', x => metrics(x).prot], ['Steps', x => metrics(x).steps], ['Home food', x => metrics(x).food], ['Workout', x => peek(x)?.workout ? true : (x === k || x < S.settings.studyStart ? null : (hasLog(x) ? false : null))], ['Study', x => metrics(x).study], ['Sleep', x => { const v = nightOf(x)?.sleep; return v == null ? null : v >= slGoal(); }], ['Bedtime', x => { const b = peek(addK(x, 1))?.bed; return b ? bedOnTime(b) : null; }]];
+  const rows = [['Calories', x => metrics(x).cal], ['Protein', x => metrics(x).prot], ['Steps', x => metrics(x).steps], ['Home food', x => metrics(x).food], ['Workout', x => peek(x)?.workout ? true : (x === k || x < S.settings.studyStart ? null : (hasLog(x) ? false : null))], ['Study', x => metrics(x).study], ['Sleep', x => { const v = nightOf(x)?.sleep; return v == null ? null : v >= slGoal(); }], ['Moved', x => moved(x) >= moveGoal() ? true : (x === todayK() || !peek(x)?.move ? null : false)], ['Bedtime', x => { const b = peek(addK(x, 1))?.bed; return b ? bedOnTime(b) : null; }]];
   let g = '<span></span>' + days.map(x => `<span class="h" style="${x === k ? 'font-weight:800;color:var(--ink)' : ''}">${fmt(x, { weekday: 'narrow' })}</span>`).join('');
   for (const [l, f] of rows) g += `<b>${l}</b>` + days.map(x => { const v = f(x); const c = v === 'cheat' ? 'h' : v === true ? 'y' : (x === k ? 'q' : v === false ? 'n' : 'x'); return `<span class="ck ${c}">${c === 'y' ? ICON.check : c === 'h' ? ICON.heart : c === 'x' ? '·' : ''}</span>`; }).join('');
   $('t-wins').innerHTML = g;
@@ -193,6 +205,7 @@ function renderToday() {
   $('t-tdc').textContent = `${dn} of ${L.length}`; $('t-tdb').style.width = (dn / L.length * 100) + '%';
   $('t-todo').innerHTML = L.map(x => { const [bg, fg] = COL[x.c]; return `<div><div class="td ${x.done ? 'done' : ''}"><button data-todo="${x.id}" style="flex:1;display:flex;gap:10px;align-items:center;text-align:left;min-height:44px"><span class="bx" style="background:${bg};color:${fg}">${x.ic}</span><span style="flex:1"><span class="tl" style="display:block;font-size:15px;font-weight:800">${esc(x.l)}</span><span class="s" style="display:block">${esc(x.sub)}</span></span></button><button class="tick ${x.done ? 'on' : ''}" data-tick="${x.id}" aria-label="${x.done ? 'Untick' : 'Tick'} ${esc(x.l)}" style="width:36px;height:36px">${x.done ? ICON.check : ''}</button></div>${openInput === x.id ? `<form class="inl" data-inl="${x.input}"><input id="inl-v" inputmode="decimal" placeholder="${x.input === 'weight' ? 'Weight in kg' : 'Steps today'}" value="${d[x.input] ?? ''}"><button class="btn sm">Save</button></form>` : ''}</div>`; }).join('');
 }
+$('t-mv').onclick = e => { const b = e.target.closest('[data-mv]'); if (!b || b.disabled) return; const d = day(todayK()), t = b.dataset.mv; d.move ||= []; const i = d.move.indexOf(t); if (i < 0) { d.move.push(t); d.move.sort(); } else d.move.splice(i, 1); save(); render(); if (i < 0) toast(`Moved at ${fmt12(t)}. Keep it up!`, () => { d.move.splice(d.move.indexOf(t), 1); }); };
 $('t-wk').onclick = e => { const b = e.target.closest('[data-wk]'); if (!b || b.disabled) return; const d = day(b.dataset.wk); d.workout = !d.workout; save(); render(); if (d.workout) toast('Workout ticked. Nice!', () => { d.workout = false; }); };
 $('t-todo').onclick = e => {
   const tk = e.target.closest('[data-tick]');
@@ -208,6 +221,7 @@ $('t-todo').onclick = e => {
   if (x.input) { openInput = openInput === x.id ? null : x.id; renderToday(); const i = $('inl-v'); if (i) i.focus(); return; }
   if (x.goFood) { foodDate = todayK(); addMeal = x.id; go('food'); return; }
   if (x.goStudy) { go('study'); return; }
+  if (x.goMove) { $('t-mv').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   if (x.toggle === 'workout') d.workout = !d.workout;
   else if (x.toggle === 'sleep') { d.todo ||= {}; d.todo.sleep = !x.done; }
   else if (x.custom) { const c = d.todos.find(t => t.id === x.custom); if (c) c.done = !c.done; }
@@ -432,6 +446,7 @@ function renderProgress() {
   ${chart('Steps', st, buckets, blab, goalNow, 'var(--mint)', 'var(--mintL)', (v, g) => v >= avg(g.map(stepGoal)), 'goal ' + goalNow.toLocaleString('en-IN'), v => r0(v).toLocaleString('en-IN'))}
   ${chart('Sleep hours', sl, buckets, blab, slT, '#7F77DD', 'var(--lilL)', v => v >= slT, 'goal ' + slT + ' h', v => r1(v))}
   ${bedtimeCard(ks)}
+  ${chart('Move breaks', series(k => k <= todayK() && peek(k)?.move ? moved(k) : null), buckets, blab, moveGoal(), 'var(--coral)', 'var(--coralL)', v => v >= moveGoal(), 'goal ' + moveGoal() + ' a day', v => r1(v))}
   ${chart('Study minutes', sm, buckets, blab, tgt, 'var(--lilD)', 'var(--lilL)', v => v >= tgt, 'target ' + tgt + ' min', v => r0(v))}
   <div class="cd"><div class="rw"><p class="t">Where your food came from</p><span class="s">${tagN} items</span></div>
    ${tagN ? `<div style="display:flex;height:16px;border-radius:9px;overflow:hidden;margin:10px 0 6px">${TAGORDER.filter(t => tags[t]).map(t => `<i style="width:${tags[t] / tagN * 100}%;background:${{ home: 'var(--leaf)', swap: 'var(--mint)', cheat: 'var(--pinkM)', out: 'var(--red)' }[t]}"></i>`).join('')}</div><div>${TAGORDER.map(t => `<span class="pill" style="background:${TAGS[t][1]};color:${TAGS[t][2]};margin:3px 4px 0 0">${TAGS[t][0]} ${tags[t]}</span>`).join('')}</div>` : '<p class="empty">No meals logged in this range.</p>'}</div>
@@ -556,7 +571,7 @@ function renderCalendar() {
   <div class="cd"><div class="rw"><p class="t">${fmt(calSel, { weekday: 'long', day: 'numeric', month: 'long' })}</p>${calSel >= S.start ? `<span class="pill" style="background:var(--peach);color:var(--peachT)">Day ${n}</span>` : ''}</div>
     ${sc != null ? `<div class="bar" style="margin:8px 0 4px"><i style="width:${r0(sc * 100)}%;background:var(--peachD)"></i></div><p class="s">${r0(sc * 100)}% of that day's goals hit</p>` : '<p class="s" style="margin-top:4px">Nothing logged that day.</p>'}
     ${row('Calories', t ? r0(t.kcal).toLocaleString('en-IN') + ' kcal' : '–', m.cal)}${row('Protein', t && t.p != null ? r0(t.p) + ' g' : '–', m.prot)}${row('Steps', d.steps != null ? d.steps.toLocaleString('en-IN') : '–', m.steps)}
-    ${row('Food', m.food === null ? '–' : m.food === 'cheat' ? 'Home + planned cheat' : m.food ? 'All on plan' : 'Off plan', !!m.food)}${row('Weight', d.weight != null ? d.weight + ' kg' : '–')}${row('Workout', d.workout ? 'Done' : '–', d.workout || undefined)}
+    ${row('Move breaks', peek(calSel)?.move ? moved(calSel) + ' of 18' : '–', moved(calSel) >= moveGoal() || undefined)}${row('Food', m.food === null ? '–' : m.food === 'cheat' ? 'Home + planned cheat' : m.food ? 'All on plan' : 'Off plan', !!m.food)}${row('Weight', d.weight != null ? d.weight + ' kg' : '–')}${row('Workout', d.workout ? 'Done' : '–', d.workout || undefined)}
     ${row('Study', calSel >= S.settings.studyStart ? studyMin(d) + ' min' : '–', m.study || undefined)}${(nt => row('Sleep that night', nt?.bed ? fmt12(nt.bed) + (nt.wake ? ' – ' + fmt12(nt.wake) : '') + (nt.sleep != null ? ' · ' + nt.sleep + ' h' : '') : nt?.sleep != null ? nt.sleep + ' h' : '–', nt?.sleep != null ? nt.sleep >= slGoal() || undefined : undefined))(nightOf(calSel))}
     <button class="btn sm sec" data-openfood style="margin-top:10px">Open this day in Food</button></div>`;
 }
@@ -603,7 +618,7 @@ function renderSettings() {
   const f = (id, l, v, im = 'numeric', extra = '') => `<label class="s" style="display:flex;flex-direction:column;justify-content:flex-end">${l}<input id="${id}" inputmode="${im}" value="${esc(v)}" ${extra}></label>`;
   $('v-settings').innerHTML = `<div class="hd"><div><button class="s" data-back style="font-weight:800;color:var(--peachD)">‹ Back to Today</button><h1>Settings</h1></div></div>
   <div class="cd"><p class="t">Fat loss plan</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px">
-    ${f('st-kcal', 'Calorie target', s.kcal)}${f('st-klo', 'Good from (kcal)', kLo())}${f('st-khi', 'Good up to (kcal)', kHi())}${f('st-p', 'Protein target (g)', s.protein)}${f('st-pmin', 'Protein good from (g)', pMin())}${f('st-wmin', 'Min workouts a week', s.wkMin)}${f('st-wmax', 'Max workouts a week', s.wkMax)}${f('st-cheat', 'Cheat meals a week', s.cheatPerWeek)}${f('st-sleep', 'Phone down by', s.sleepBy, 'text', 'type="time"')}${f('st-slg', 'Sleep goal (hours)', s.sleepGoal || 7, 'decimal')}</div></div>
+    ${f('st-kcal', 'Calorie target', s.kcal)}${f('st-klo', 'Good from (kcal)', kLo())}${f('st-khi', 'Good up to (kcal)', kHi())}${f('st-p', 'Protein target (g)', s.protein)}${f('st-pmin', 'Protein good from (g)', pMin())}${f('st-wmin', 'Min workouts a week', s.wkMin)}${f('st-wmax', 'Max workouts a week', s.wkMax)}${f('st-cheat', 'Cheat meals a week', s.cheatPerWeek)}${f('st-sleep', 'Phone down by', s.sleepBy, 'text', 'type="time"')}${f('st-mvg', 'Move breaks goal a day', moveGoal())}${f('st-slg', 'Sleep goal (hours)', s.sleepGoal || 7, 'decimal')}</div></div>
   <div class="cd"><p class="t">Step goal</p><p class="s">Now ${stepGoal(todayK()).toLocaleString('en-IN')} steps. Raising it starts from today, so past days keep their old goal.</p>
     <form id="st-stepf" class="rw" style="margin-top:8px;flex-wrap:nowrap"><input id="st-step" inputmode="numeric" placeholder="New goal, like 7000" aria-label="New step goal"><button class="btn sm">Set</button></form>
     <p class="s" style="margin-top:6px">${S.stepGoals.map(g => `${g.goal.toLocaleString('en-IN')} from ${fmt(g.from, { day: 'numeric', month: 'short' })}`).join(' · ')}</p></div>
@@ -615,7 +630,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 10 · 16 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 11 · 16 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
@@ -626,7 +641,7 @@ $('v-settings').addEventListener('click', async e => {
   if (b.id === 'st-save') {
     const g = (id, d) => { const v = num($(id).value); return v == null ? d : v; };
     s.kcal = r0(g('st-kcal', s.kcal)); s.kcalMin = r0(g('st-klo', kLo())); s.kcalMax = Math.max(s.kcalMin, r0(g('st-khi', kHi()))); s.protein = r0(g('st-p', s.protein)); s.proteinMin = Math.min(s.protein, r0(g('st-pmin', pMin()))); s.wkMin = r0(g('st-wmin', s.wkMin)); s.wkMax = Math.max(s.wkMin, r0(g('st-wmax', s.wkMax))); s.cheatPerWeek = Math.max(0, r0(g('st-cheat', s.cheatPerWeek)));
-    if ($('st-sleep').value) s.sleepBy = $('st-sleep').value; s.sleepGoal = Math.min(12, Math.max(4, r1(g('st-slg', s.sleepGoal || 7)))); for (const c of S.courses) c.daily = Math.max(5, r0(g('st-c-' + c.id, c.daily)));
+    if ($('st-sleep').value) s.sleepBy = $('st-sleep').value; s.moveGoal = Math.min(18, Math.max(1, r0(g('st-mvg', moveGoal())))); s.sleepGoal = Math.min(12, Math.max(4, r1(g('st-slg', s.sleepGoal || 7)))); for (const c of S.courses) c.daily = Math.max(5, r0(g('st-c-' + c.id, c.daily)));
     if ($('st-start').value) S.start = $('st-start').value; S.goalDays = Math.max(7, r0(g('st-goal', S.goalDays))); save(); renderSettings(); toast('Settings saved'); return;
   }
   if (b.id === 'st-gpt') { try { await navigator.clipboard.writeText(GPT_PROMPT); toast('Prompt copied'); } catch (er) { toast("Couldn't copy. Open the Food tab and use Paste from ChatGPT."); } return; }

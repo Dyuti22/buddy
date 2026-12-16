@@ -78,6 +78,7 @@ details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-
 .wk button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--mintT);font-weight:700}
 .wk span{width:34px;height:34px;border-radius:50%;background:#fff;color:#9FE1CB;display:flex;align-items:center;justify-content:center;font-size:16px}
 .wk .y span{background:var(--mint);color:#fff}.wk .tdy span{box-shadow:inset 0 0 0 2px var(--mintD)}
+.mv{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:8px}.mv button{min-height:40px;border-radius:12px;background:#fff;color:#B48C82;font-size:13px;font-weight:800;border:1.5px solid #F5DCD3}.mv button.y{background:var(--coral);border-color:var(--coral);color:#fff}.mv button.now{border-color:#993C1D}.mv button:disabled{opacity:.45}
 .wins{display:grid;grid-template-columns:86px repeat(7,minmax(0,1fr));gap:4px 2px;align-items:center;font-size:13px;margin-top:8px}
 .wins b{font-weight:700}.wins .h{text-align:center;font-size:12px;color:var(--mute)}
 .ck{width:24px;height:24px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
@@ -95,6 +96,7 @@ details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-
   <div class="cd day"><div class="rw"><div><p style="margin:0;font-size:36px;font-weight:800;color:var(--peachT);line-height:1" id="t-dayn"></p><p class="s" style="color:#993C1D" id="t-daysub"></p><p style="margin:8px 0 0;font-size:14px;font-weight:800;color:#993C1D" id="t-streak"></p></div><span id="t-dayring"></span></div></div>
   <div class="cd"><div class="rings" id="t-rings"></div></div>
   <div class="cd"><div class="rw"><p class="t">Little wins</p><span class="s">last 7 days</span></div><div class="wins" id="t-wins"></div><p class="s" style="margin-top:8px">Heart: planned cheat meal. Dashed: still to do today. Dot: not logged.</p></div>
+  <div class="cd" style="background:#FFF1EC"><div class="rw"><p class="t" style="color:#993C1D">Move breaks</p><span class="pill" style="background:#fff;color:#993C1D" id="t-mvc"></span></div><div class="mv" id="t-mv"></div><p class="s" style="margin-top:6px;color:#993C1D" id="t-mvs"></p></div>
   <div class="cd" style="background:var(--mintL)"><div class="rw"><p class="t" style="color:var(--mintT)">Workouts this week</p><span class="pill" style="background:#fff;color:var(--mintD)" id="t-wkc"></span></div><div class="wk" id="t-wk"></div><p class="s" style="margin-top:6px;color:var(--mintD)">Tap a day to tick a workout</p></div>
   <div class="cd" style="background:var(--lilL)"><div class="rw"><p class="t" style="color:var(--lilT)">Study today</p><span class="pill" style="background:#fff;color:var(--lilD)" id="t-stc"></span></div><div id="t-st"></div></div>
   <div class="cd"><div class="rw"><p class="t">Today's to-do</p><span class="pill" style="background:var(--leafL);color:var(--leafT)" id="t-tdc"></span></div><div class="bar" style="margin:8px 0 2px"><i id="t-tdb" style="background:var(--leaf)"></i></div><div id="t-todo"></div>
