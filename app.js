@@ -427,19 +427,21 @@ function renderProgress() {
   const lecs = S.courses.reduce((a, c) => a + c.lectures.filter(x => x.done && x.done !== 'before' && x.done >= from).length, 0);
   const tags = { home: 0, swap: 0, cheat: 0, out: 0 }; ks.forEach(k => items(peek(k)).forEach(i => tags[i.tag] = (tags[i.tag] || 0) + 1));
   const tagN = Object.values(tags).reduce((a, b) => a + b, 0);
+  const nK = ks.filter(k => totals(k)?.kcal != null).length, nP = ks.filter(k => totals(k)?.p != null).length, nS = ks.filter(k => peek(k)?.steps != null).length;
   const tile = (l, v, sub, bg, fg) => `<div class="cd" style="margin:0;background:${bg}"><p class="s">${l}</p><p style="margin:0;font-size:28px;font-weight:800;color:${fg};line-height:1.15">${v}</p><p class="s">${sub}</p></div>`;
   const avgK = avg(ks.map(k => totals(k)?.kcal)), avgP = avg(ks.map(k => totals(k)?.p)), avgS = avg(ks.map(k => peek(k)?.steps));
   $('v-progress').innerHTML = `<div class="hd"><div><p class="s">${fmt(from, { day: 'numeric', month: 'short' })} – today</p><h1>Progress</h1></div></div>
   <div style="display:flex;gap:6px;overflow-x:auto;margin:0 -2px 10px;padding:0 2px;scrollbar-width:none">${RANGES.map((r, i) => `<button class="chip ${i === rng ? 'on' : ''}" data-rng="${i}" style="flex:none;margin:0">${r[0]}</button>`).join('')}</div>
+  ${(() => { const have = diff(S.start, tk) + 1; return N > have ? `<p class="s" style="margin:-4px 4px 10px">Your journey is ${have} days old, so ${lab.toLowerCase()} shows all of it for now. Longer ranges fill in as you go.</p>` : ''; })()}
   <div class="cd"><div class="rw"><p class="t">Weight</p><span class="s">pink: period days</span></div>${weightChart(ks, W)}</div>
   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px">
    ${tile('Fat loss consistency', fat == null ? '–' : r0(fat * 100) + '%', fatN ? `across ${fatN} logged days` : 'nothing logged yet', 'var(--coralL)', '#993C1D')}
    ${tile('Job switch consistency', job == null ? '–' : r0(job * 100) + '%', sks.length ? `study goal hit ${sMet} of ${sks.length} days` : 'starts today', 'var(--lilL)', 'var(--lilD)')}
    ${tile('Weight change', wd == null ? '–' : (wd > 0 ? '+' : wd < 0 ? '−' : '') + Math.abs(wd) + ' kg', W.length ? `${W[0].w} → ${W[W.length - 1].w} kg` : 'no weigh-ins', 'var(--mintL)', 'var(--mintD)')}
    ${tile('Workouts', wk, `goal ${s.wkMin}–${s.wkMax} a week${weeks >= 2 ? ` · ${r1(wk / weeks)} a week` : ''}`, 'var(--mintL)', 'var(--mintD)')}
-   ${tile('Calories a day', avgK == null ? '–' : r0(avgK).toLocaleString('en-IN'), `average · target ${s.kcal.toLocaleString('en-IN')}`, '#fff', 'var(--ink)')}
-   ${tile('Protein a day', avgP == null ? '–' : r0(avgP) + ' g', `average · good from ${pMin()} g`, '#fff', 'var(--ink)')}
-   ${tile('Steps a day', avgS == null ? '–' : r0(avgS).toLocaleString('en-IN'), `average · goal ${goalNow.toLocaleString('en-IN')}`, '#fff', 'var(--ink)')}
+   ${tile('Calories a day', avgK == null ? '–' : r0(avgK).toLocaleString('en-IN'), `avg of ${nK} days · good ${kLo().toLocaleString('en-IN')}–${kHi().toLocaleString('en-IN')}`, '#fff', 'var(--ink)')}
+   ${tile('Protein a day', avgP == null ? '–' : r0(avgP) + ' g', `avg of ${nP} days · good from ${pMin()} g`, '#fff', 'var(--ink)')}
+   ${tile('Steps a day', avgS == null ? '–' : r0(avgS).toLocaleString('en-IN'), `avg of ${nS} days · goal ${goalNow.toLocaleString('en-IN')}`, '#fff', 'var(--ink)')}
    ${tile('Lectures done', lecs, `study time ${r1(ks.reduce((a, k) => a + studyMin(peek(k)), 0) / 60)} h`, '#fff', 'var(--ink)')}</div>
   ${chart('Calories', kc, buckets, blab, s.kcal, 'var(--coral)', 'var(--coralL)', v => v >= kLo() && v <= kHi(), 'good ' + kLo().toLocaleString('en-IN') + '–' + kHi().toLocaleString('en-IN'), v => r0(v).toLocaleString('en-IN'))}
   ${chart('Protein', pr, buckets, blab, s.protein, 'var(--lil)', 'var(--lilL)', v => v >= pMin(), 'good from ' + pMin() + ' g · target ' + s.protein, v => r1(v))}
@@ -630,7 +632,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 11 · 16 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 12 · 16 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
