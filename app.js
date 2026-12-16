@@ -74,6 +74,8 @@ function fatScore(k) { // share of the day's known fat-loss checks met
 function hasLog(k) { const d = peek(k); return !!d && (items(d).length || d.total || d.weight != null || d.steps != null || studyMin(d) > 0 || d.workout); }
 const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
 const nightMin = t => { const [a, b] = t.split(':').map(Number); return (a < 12 ? a + 24 : a) * 60 + b; };
+// bed, wake and hours are stored on the morning date; nightOf(k) is the night that began on evening k
+const nightOf = k => peek(addK(k, 1));
 const bedOnTime = b => nightMin(b) <= nightMin(S.settings.sleepBy);
 const fmt12 = t => { const [a, b] = t.split(':').map(Number); return `${(a % 12) || 12}:${pad(b)} ${a < 12 ? 'am' : 'pm'}`; };
 function applySleep(evts) { // results go on the morning (wake) date: bed, wake, sleep hours
@@ -182,7 +184,7 @@ function renderToday() {
   $('t-st').innerHTML = S.courses.map(c => { const mins = d.study?.[c.id] || 0, nx = c.lectures.find(x => !x.done && !x.skipped); return `<div style="margin-top:8px"><div class="rw"><span style="font-weight:800;font-size:14px;color:var(--lilT)">${esc(c.name)}</span><span class="s">${mins} / ${c.daily} min</span></div><div class="bar" style="background:#fff;margin-top:4px"><i style="width:${Math.min(100, mins / c.daily * 100)}%;background:var(--lil)"></i></div><p class="s" style="margin-top:3px">Up next: ${nx ? '#' + nx.n + ' ' + esc(nx.t) : 'all done'}</p></div>`; }).join('');
   // little wins
   const days = [...Array(7)].map((_, i) => addK(k, i - 6));
-  const rows = [['Calories', x => metrics(x).cal], ['Protein', x => metrics(x).prot], ['Steps', x => metrics(x).steps], ['Home food', x => metrics(x).food], ['Workout', x => peek(x)?.workout ? true : (x === k || x < S.settings.studyStart ? null : (hasLog(x) ? false : null))], ['Study', x => metrics(x).study], ['Sleep', x => { const v = peek(x)?.sleep; return v == null ? null : v >= slGoal(); }], ['Bedtime', x => { const b = peek(addK(x, 1))?.bed; return b ? bedOnTime(b) : null; }]];
+  const rows = [['Calories', x => metrics(x).cal], ['Protein', x => metrics(x).prot], ['Steps', x => metrics(x).steps], ['Home food', x => metrics(x).food], ['Workout', x => peek(x)?.workout ? true : (x === k || x < S.settings.studyStart ? null : (hasLog(x) ? false : null))], ['Study', x => metrics(x).study], ['Sleep', x => { const v = nightOf(x)?.sleep; return v == null ? null : v >= slGoal(); }], ['Bedtime', x => { const b = peek(addK(x, 1))?.bed; return b ? bedOnTime(b) : null; }]];
   let g = '<span></span>' + days.map(x => `<span class="h" style="${x === k ? 'font-weight:800;color:var(--ink)' : ''}">${fmt(x, { weekday: 'narrow' })}</span>`).join('');
   for (const [l, f] of rows) g += `<b>${l}</b>` + days.map(x => { const v = f(x); const c = v === 'cheat' ? 'h' : v === true ? 'y' : (x === k ? 'q' : v === false ? 'n' : 'x'); return `<span class="ck ${c}">${c === 'y' ? ICON.check : c === 'h' ? ICON.heart : c === 'x' ? '·' : ''}</span>`; }).join('');
   $('t-wins').innerHTML = g;
@@ -402,7 +404,7 @@ function renderProgress() {
   const buckets = []; for (let i = 0; i < N; i += B) buckets.push(ks.slice(i, i + B));
   const blab = (g, i) => B === 1 ? (N === 7 ? fmt(g[0], { weekday: 'narrow' }) : (i % 5 === 0 || i === buckets.length - 1 ? String(parse(g[0]).getDate()) : '')) : B === 7 ? (i % 4 === 0 ? fmt(g[0], { day: 'numeric', month: 'short' }) : '') : (i % 2 === 0 ? fmt(g[0], { month: 'short' }) : '');
   const series = f => buckets.map(g => avg(g.map(f)));
-  const sl = series(k => peek(k)?.sleep ?? null), slT = s.sleepGoal || 7;
+  const sl = series(k => nightOf(k)?.sleep ?? null), slT = s.sleepGoal || 7;
   const kc = series(k => totals(k)?.kcal), pr = series(k => totals(k)?.p), st = series(k => peek(k)?.steps), sm = series(k => k >= s.studyStart && k <= tk ? studyMin(peek(k)) : null);
   const goalNow = stepGoal(tk), tgt = studyTarget();
   const wk = ks.filter(k => peek(k)?.workout).length, weeks = N / 7;
@@ -437,7 +439,7 @@ function renderProgress() {
 }
 function bedtimeCard(ks) {
   // a night's bedtime and wake time are stored on the morning date
-  const nights = ks.map(k => ({ k, bed: peek(k)?.bed, wake: peek(k)?.wake, sl: peek(k)?.sleep })).filter(x => x.bed);
+  const nights = ks.map(k => ({ k, bed: nightOf(k)?.bed, wake: nightOf(k)?.wake, sl: nightOf(k)?.sleep })).filter(x => x.bed);
   const tgt = nightMin(S.settings.sleepBy), toT = m => { m = ((m % 1440) + 1440) % 1440; return fmt12(pad(Math.floor(m / 60)) + ':' + pad(Math.round(m % 60))); };
   if (!nights.length) return `<div class="cd"><div class="rw"><p class="t">Bedtime consistency</p><span class="s">goal by ${fmt12(S.settings.sleepBy)}</span></div><p class="empty">Double-tap the back of your phone when you put it down at night and when you pick it up in the morning. Your bedtimes show up here.</p></div>`;
   const bm = nights.map(x => nightMin(x.bed)), mean = bm.reduce((a, b) => a + b, 0) / bm.length;
@@ -555,7 +557,7 @@ function renderCalendar() {
     ${sc != null ? `<div class="bar" style="margin:8px 0 4px"><i style="width:${r0(sc * 100)}%;background:var(--peachD)"></i></div><p class="s">${r0(sc * 100)}% of that day's goals hit</p>` : '<p class="s" style="margin-top:4px">Nothing logged that day.</p>'}
     ${row('Calories', t ? r0(t.kcal).toLocaleString('en-IN') + ' kcal' : '–', m.cal)}${row('Protein', t && t.p != null ? r0(t.p) + ' g' : '–', m.prot)}${row('Steps', d.steps != null ? d.steps.toLocaleString('en-IN') : '–', m.steps)}
     ${row('Food', m.food === null ? '–' : m.food === 'cheat' ? 'Home + planned cheat' : m.food ? 'All on plan' : 'Off plan', !!m.food)}${row('Weight', d.weight != null ? d.weight + ' kg' : '–')}${row('Workout', d.workout ? 'Done' : '–', d.workout || undefined)}
-    ${row('Study', calSel >= S.settings.studyStart ? studyMin(d) + ' min' : '–', m.study || undefined)}${row('Sleep', d.bed ? fmt12(d.bed) + (d.wake ? ' – ' + fmt12(d.wake) : '') : d.sleep != null ? d.sleep + ' h' : '–')}
+    ${row('Study', calSel >= S.settings.studyStart ? studyMin(d) + ' min' : '–', m.study || undefined)}${(nt => row('Sleep that night', nt?.bed ? fmt12(nt.bed) + (nt.wake ? ' – ' + fmt12(nt.wake) : '') + (nt.sleep != null ? ' · ' + nt.sleep + ' h' : '') : nt?.sleep != null ? nt.sleep + ' h' : '–', nt?.sleep != null ? nt.sleep >= slGoal() || undefined : undefined))(nightOf(calSel))}
     <button class="btn sm sec" data-openfood style="margin-top:10px">Open this day in Food</button></div>`;
 }
 $('v-calendar').addEventListener('click', e => {
@@ -613,7 +615,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 9 · 16 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 10 · 16 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
