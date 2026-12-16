@@ -32,6 +32,9 @@ const items = d => d ? Object.values(d.meals || {}).flat() : [];
 const stepGoal = k => { let g = S.stepGoals[0].goal; for (const s of S.stepGoals) if (s.from <= k) g = s.goal; return g; };
 const kLo = () => S.settings.kcalMin ?? 1500, kHi = () => S.settings.kcalMax ?? 1800, slGoal = () => S.settings.sleepGoal ?? 7;
 const pMin = () => S.settings.proteinMin ?? S.settings.protein;
+// one full study session (one course's daily time) makes the day a study win
+const studyWin = d => S.courses.some(c => (d?.study?.[c.id] || 0) >= c.daily);
+const sessionMin = () => Math.min(...S.courses.map(c => c.daily));
 const studyTarget = () => S.courses.reduce((a, c) => a + (c.daily || 0), 0);
 const studyMin = d => d && d.study ? Object.values(d.study).reduce((a, b) => a + b, 0) : 0;
 const weekStart = k => { const d = parse(k); return addK(k, -((d.getDay() + 6) % 7)); };
@@ -68,7 +71,7 @@ function metrics(k) {
     prot: t && t.p != null ? t.p >= pMin() : null,
     steps: d.steps != null ? d.steps >= sg : null, sg,
     food: compliance(k), workout: !!d.workout,
-    study: k >= s.studyStart ? studyMin(d) >= studyTarget() : null, studyMin: studyMin(d)
+    study: k >= s.studyStart ? studyWin(d) : null, studyMin: studyMin(d)
   };
 }
 function fatScore(k) { // share of the day's known fat-loss checks met
@@ -332,7 +335,7 @@ function renderStudy() {
   <div class="cd" style="background:var(--lilL)"><div class="rw" style="align-items:center">${ring(tot / tgt, 'var(--lilD)', '#fff', r1(tot / 60) + ' h', 92, 'of ' + r1(tgt / 60) + ' h')}
    <div style="flex:1">${S.courses.map(c => { const mins = d.study?.[c.id] || 0, on = T && T.c === c.id; return `<div style="margin:4px 0 10px"><div class="rw"><span style="font-weight:800;color:var(--lilT)">${esc(c.name)}</span><span class="s">${mins}/${c.daily} min</span></div>
      <div class="rw" style="margin-top:4px;justify-content:flex-start;flex-wrap:wrap;gap:6px"><button class="pill" data-tm="${c.id}" style="min-height:34px;padding:0 12px;${on ? 'background:var(--lilD);color:#fff' : 'background:#fff;color:var(--lilD)'}">${on ? ICON.pause + ' <span id="tm-el">' + Math.floor(el / 60) + ':' + pad(el % 60) + '</span>' : ICON.play + ' Start'}</button><button class="pill" data-am="${c.id}|15" style="min-height:34px;background:#fff;color:var(--lilD)">+15</button><button class="pill" data-am="${c.id}|30" style="min-height:34px;background:#fff;color:var(--lilD)">+30</button><button class="pill" data-am="${c.id}|-15" style="min-height:34px;background:#fff;color:var(--mute)">−15</button></div></div>`; }).join('')}</div></div>
-   <p class="s" style="color:var(--lilD);margin-top:2px">${tot >= tgt ? 'Study goal done for today. Proud of you!' : `${tgt - tot} minutes to go today`}</p></div>
+   <p class="s" style="color:var(--lilD);margin-top:2px">${tot >= tgt ? 'Both sessions done today. Amazing!' : studyWin(d) ? `Today counts as a win. ${tgt - tot} more minutes for a full day` : `Finish one session (${sessionMin()} min) to make today a win`}</p></div>
   ${S.courses.map(c => courseCard(c)).join('')}
   <div class="cd"><details><summary class="rw"><p class="t">Add a subject</p><span class="pill" style="background:var(--lilL);color:var(--lilD)">+ Add</span></summary>
     <form id="s-add" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px"><input name="n" placeholder="Subject, like DSA" aria-label="Subject name" required style="grid-column:1/-1"><input name="l" inputmode="numeric" placeholder="Lectures or topics" aria-label="Number of lectures"><input name="m" inputmode="numeric" placeholder="Minutes a day" aria-label="Minutes a day"><button class="btn" style="grid-column:1/-1">Add subject</button></form></details></div>`;
@@ -442,7 +445,7 @@ function renderProgress() {
   <div class="cd"><div class="rw"><p class="t">Weight</p><span class="s">pink: period days</span></div>${weightChart(ks, W)}</div>
   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px">
    ${tile('Fat loss consistency', fat == null ? '–' : r0(fat * 100) + '%', fatN ? `across ${fatN} logged days` : 'nothing logged yet', 'var(--coralL)', '#993C1D')}
-   ${tile('Job switch consistency', job == null ? '–' : r0(job * 100) + '%', sks.length ? `study goal hit ${sMet} of ${sks.length} days` : 'starts today', 'var(--lilL)', 'var(--lilD)')}
+   ${tile('Job switch consistency', job == null ? '–' : r0(job * 100) + '%', sks.length ? `study win ${sMet} of ${sks.length} days` : 'starts today', 'var(--lilL)', 'var(--lilD)')}
    ${tile('Weight change', wd == null ? '–' : (wd > 0 ? '+' : wd < 0 ? '−' : '') + Math.abs(wd) + ' kg', W.length ? `${W[0].w} → ${W[W.length - 1].w} kg` : 'no weigh-ins', 'var(--mintL)', 'var(--mintD)')}
    ${tile('Workouts', wk, `goal ${s.wkMin}–${s.wkMax} a week${weeks >= 2 ? ` · ${r1(wk / weeks)} a week` : ''}`, 'var(--mintL)', 'var(--mintD)')}
    ${tile('Calories a day', avgK == null ? '–' : r0(avgK).toLocaleString('en-IN'), `avg of ${nK} days · good ${kLo().toLocaleString('en-IN')}–${kHi().toLocaleString('en-IN')}`, '#fff', 'var(--ink)')}
@@ -455,7 +458,7 @@ function renderProgress() {
   ${chart('Sleep hours', sl, buckets, blab, slT, '#7F77DD', 'var(--lilL)', v => v >= slT, 'goal ' + slT + ' h', v => r1(v))}
   ${bedtimeCard(ks)}
   ${chart('Move breaks', series(k => k <= todayK() && peek(k)?.move ? moved(k) : null), buckets, blab, moveGoal(), 'var(--coral)', 'var(--coralL)', v => v >= moveGoal(), 'goal ' + moveGoal() + ' a day', v => r1(v))}
-  ${chart('Study minutes', sm, buckets, blab, tgt, 'var(--lilD)', 'var(--lilL)', v => v >= tgt, 'target ' + tgt + ' min', v => r0(v))}
+  ${chart('Study minutes', sm, buckets, blab, sessionMin(), 'var(--lilD)', 'var(--lilL)', v => v >= sessionMin(), 'win from ' + sessionMin() + ' min · full day ' + tgt, v => r0(v))}
   <div class="cd"><div class="rw"><p class="t">Where your food came from</p><span class="s">${tagN} items</span></div>
    ${tagN ? `<div style="display:flex;height:16px;border-radius:9px;overflow:hidden;margin:10px 0 6px">${TAGORDER.filter(t => tags[t]).map(t => `<i style="width:${tags[t] / tagN * 100}%;background:${{ home: 'var(--leaf)', swap: 'var(--mint)', cheat: 'var(--pinkM)', out: 'var(--red)' }[t]}"></i>`).join('')}</div><div>${TAGORDER.map(t => `<span class="pill" style="background:${TAGS[t][1]};color:${TAGS[t][2]};margin:3px 4px 0 0">${TAGS[t][0]} ${tags[t]}</span>`).join('')}</div>` : '<p class="empty">No meals logged in this range.</p>'}</div>
   <div class="cd"><div class="rw"><p class="t">Your year</p><span class="s">Day ${diff(S.start, tk) + 1} of ${S.goalDays}</span></div>${heatmap()}<p class="s" style="margin-top:6px">Darker means more of your goals were hit that day.</p></div>`;
@@ -835,7 +838,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 16 · 16 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 17 · 16 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
