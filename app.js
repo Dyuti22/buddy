@@ -16,8 +16,8 @@ const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isF
 const r0 = n => Math.round(n), r1 = n => Math.round(n * 10) / 10;
 const fmt = (k, o = { weekday: 'short', day: 'numeric', month: 'short' }) => parse(k).toLocaleDateString('en-GB', o);
 const MEALS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['snacks', 'Snacks'], ['dinner', 'Dinner']];
-const TAGS = { home: ['Home', 'var(--leafL)', 'var(--leafT)'], swap: ['Planned swap', 'var(--mintL)', 'var(--mintT)'], cheat: ['Cheat meal', 'var(--pinkL)', 'var(--pinkT)'], out: ['Outside', 'var(--redL)', 'var(--redT)'] };
-const TAGORDER = ['home', 'swap', 'cheat', 'out'];
+const TAGS = { home: ['Home', 'var(--leafL)', 'var(--leafT)'], swap: ['Planned swap', 'var(--mintL)', 'var(--mintT)'], cheat: ['Cheat meal', 'var(--pinkL)', 'var(--pinkT)'], dessert: ['Dessert treat', '#FFF1EC', '#993C1D'], out: ['Outside', 'var(--redL)', 'var(--redT)'] };
+const TAGORDER = ['home', 'swap', 'cheat', 'dessert', 'out'];
 
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { }
@@ -44,18 +44,22 @@ function totals(k) {
   return { kcal: its.reduce((a, i) => a + (i.kcal || 0), 0), p: its.reduce((a, i) => a + (i.p || 0), 0), est: false };
 }
 // cheat meals: the first N in each Mon–Sun week are planned; the rest count as off plan
-function cheatStatus(k) {
+function tagStatus(k, tag, allow) {
   const ws = weekStart(k), list = [];
-  for (let i = 0; i < 7; i++) { const kk = addK(ws, i), d = peek(kk); for (const [m] of MEALS.concat([['other']])) for (const it of (d?.meals?.[m] || [])) if (it.tag === 'cheat') list.push({ k: kk, id: it.id }); }
-  const ok = new Set(list.slice(0, cheatAllow(ws)).map(x => x.id));
+  for (let i = 0; i < 7; i++) { const kk = addK(ws, i), d = peek(kk); for (const [m] of MEALS.concat([['other']])) for (const it of (d?.meals?.[m] || [])) if (it.tag === tag) list.push({ k: kk, id: it.id }); }
+  const ok = new Set(list.slice(0, allow(ws)).map(x => x.id));
   return { ok, used: list.filter(x => x.k <= todayK()).length };
 }
+const cheatStatus = k => tagStatus(k, 'cheat', cheatAllow);
+// desserts bought with points: each one keeps a dessert that week on plan
+const dessertAllow = ws => S.rewards?.dessertBonus?.[ws] || 0;
+const dessertStatus = k => tagStatus(k, 'dessert', dessertAllow);
 // food compliance: true, false, 'cheat' (planned cheat only), or null (no meals logged)
 function compliance(k) {
   const its = items(peek(k)); if (!its.length) return null;
   if (its.some(i => i.tag === 'out')) return false;
-  const ch = its.filter(i => i.tag === 'cheat'); if (!ch.length) return true;
-  const ok = cheatStatus(k).ok; return ch.every(i => ok.has(i.id)) ? 'cheat' : false;
+  const ch = its.filter(i => i.tag === 'cheat'), ds = its.filter(i => i.tag === 'dessert'); if (!ch.length && !ds.length) return true;
+  const ok = cheatStatus(k).ok, dok = dessertStatus(k).ok; return ch.every(i => ok.has(i.id)) && ds.every(i => dok.has(i.id)) ? 'cheat' : false;
 }
 function metrics(k) {
   const d = peek(k) || {}, t = totals(k), s = S.settings, sg = stepEff(k);
@@ -240,7 +244,7 @@ function render() { if (typeof wkPlanCheck === 'function') wkPlanCheck(); (R[tab
 // ---------- FOOD ----------
 const GPT_PROMPT = `From now on, whenever I tell you what I ate, reply with one line per food item in exactly this format and nothing else:
 MEAL | FOOD | AMOUNT | CALORIES kcal | PROTEIN g protein
-MEAL is breakfast, lunch, snacks or dinner. Use one number for calories and protein, not a range. If I ate it outside or as takeaway, add "| outside" at the end; if it was a planned swap add "| swap"; if it was my cheat meal add "| cheat".
+MEAL is breakfast, lunch, snacks or dinner. Use one number for calories and protein, not a range. If I ate it outside or as takeaway, add "| outside" at the end; if it was a planned swap add "| swap"; if it was my cheat meal add "| cheat"; if it was a dessert treat add "| dessert".
 Example: lunch | Paneer bhurji | 100 g paneer, 5 g oil | 290 kcal | 20.5 g protein
 Reply "ok" now.`;
 function parseGPT(text, defMeal) {
@@ -253,7 +257,7 @@ function parseGPT(text, defMeal) {
     const mm = { breakfast: 'breakfast', lunch: 'lunch', snack: 'snacks', dinner: 'dinner' }[m0]; if (mm) { meal = mm; i0 = 1; }
     const name = (parts[i0] || '').replace(/^food\s*:\s*/i, ''); if (!name) continue;
     const amt = parts[i0 + 1] && !/kcal|cal/i.test(parts[i0 + 1]) ? parts[i0 + 1] : '';
-    const lo = line.toLowerCase(), tag = /\|\s*(outside|takeaway|out)\b/.test(lo) ? 'out' : /\|\s*swap\b/.test(lo) ? 'swap' : /\|\s*cheat\b/.test(lo) ? 'cheat' : 'home';
+    const lo = line.toLowerCase(), tag = /\|\s*(outside|takeaway|out)\b/.test(lo) ? 'out' : /\|\s*swap\b/.test(lo) ? 'swap' : /\|\s*cheat\b/.test(lo) ? 'cheat' : /\|\s*dessert\b/.test(lo) ? 'dessert' : 'home';
     out.push({ meal, it: { id: uid(), n: name, a: amt, kcal: kc ? num(kc[1]) : null, p: pr ? num(pr[1]) : null, tag } });
   }
   return out;
@@ -266,14 +270,14 @@ function renderFood() {
     const its = d.meals?.[id] || []; if (id === 'other' && !its.length) return '';
     const sk = its.reduce((a, i) => a + (i.kcal || 0), 0), sp = its.reduce((a, i) => a + (i.p || 0), 0);
     return `<div class="cd"><div class="rw"><p class="t">${label}</p>${its.length && sk ? `<span class="s">${r0(sk)} kcal · ${r1(sp)} g</span>` : ''}</div>
-      ${its.map(i => { const T = TAGS[i.tag] || TAGS.home, off = i.tag === 'cheat' && !cs.ok.has(i.id); return `<div class="rw" style="padding:9px 0;border-top:1px solid #F5EAE5;align-items:flex-start"><div style="flex:1"><p style="margin:0;font-weight:700;font-size:15px">${esc(i.n)}</p><p class="s">${esc(i.a)}${i.a && i.kcal != null ? ' · ' : ''}${i.kcal != null ? r0(i.kcal) + ' kcal' : ''}${i.p != null ? ' · ' + r1(i.p) + ' g protein' : ''}${i.kcal == null && d.total ? (i.a ? ' · ' : '') + 'in day total' : ''}</p></div><button class="pill" data-tag="${id}|${i.id}" style="background:${off ? 'var(--redL)' : T[1]};color:${off ? 'var(--redT)' : T[2]};min-height:30px" aria-label="Change tag">${off ? 'Extra cheat' : T[0]}</button><button data-del="${id}|${i.id}" aria-label="Remove ${esc(i.n)}" style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;color:#C9B3AC">${ICON.x}</button></div>`; }).join('')}
+      ${its.map(i => { const T = TAGS[i.tag] || TAGS.home, off = (i.tag === 'cheat' && !cs.ok.has(i.id)) || (i.tag === 'dessert' && !dessertStatus(k).ok.has(i.id)); return `<div class="rw" style="padding:9px 0;border-top:1px solid #F5EAE5;align-items:flex-start"><div style="flex:1"><p style="margin:0;font-weight:700;font-size:15px">${esc(i.n)}</p><p class="s">${esc(i.a)}${i.a && i.kcal != null ? ' · ' : ''}${i.kcal != null ? r0(i.kcal) + ' kcal' : ''}${i.p != null ? ' · ' + r1(i.p) + ' g protein' : ''}${i.kcal == null && d.total ? (i.a ? ' · ' : '') + 'in day total' : ''}</p></div><button class="pill" data-tag="${id}|${i.id}" style="background:${off ? 'var(--redL)' : T[1]};color:${off ? 'var(--redT)' : T[2]};min-height:30px" aria-label="Change tag">${off ? (i.tag === 'dessert' ? 'Dessert, no pass' : 'Extra cheat') : T[0]}</button><button data-del="${id}|${i.id}" aria-label="Remove ${esc(i.n)}" style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;color:#C9B3AC">${ICON.x}</button></div>`; }).join('')}
       ${id === 'other' ? '' : addMeal === id ? addPanel(id) : `<button class="pill" data-add="${id}" style="border:1.5px dashed #E4C9C1;color:#B69A92;min-height:36px;margin-top:6px;padding:0 14px">+ Add to ${label.toLowerCase()}</button>`}</div>`;
   };
   $('v-food').innerHTML = `<div class="hd"><div><p class="s">${isT ? 'Today · ' : ''}Day ${diff(S.start, k) + 1}</p><h1>Food</h1></div><div class="rw"><button class="ib" data-fd="-1" aria-label="Previous day">${ICON.chevL}</button><button class="ib" data-fd="1" aria-label="Next day" ${isT ? 'disabled style="opacity:.35"' : ''}>${ICON.chevR}</button></div></div>
   <p class="s" style="margin:-6px 2px 10px;font-weight:700">${fmt(k, { weekday: 'long', day: 'numeric', month: 'long' })}${isT ? '' : ` · <button data-fd="0" style="color:var(--peachD);font-weight:800">Back to today</button>`}</p>
   <div class="cd" style="background:var(--coralL)"><div class="rw"><span><b style="font-size:26px">${r0(kc).toLocaleString('en-IN')}</b> <span class="s">/ ${s.kcal.toLocaleString('en-IN')} kcal</span></span><span><b style="font-size:26px">${r0(pr)}</b> <span class="s">/ ${s.protein} g protein</span></span></div>
     <div class="bar" style="background:#fff;margin-top:8px"><i style="width:${Math.min(100, kc / s.kcal * 100)}%;background:${kc > kHi() ? 'var(--red)' : 'var(--coral)'}"></i></div><div class="bar" style="background:#fff;margin-top:6px"><i style="width:${Math.min(100, pr / s.protein * 100)}%;background:var(--lil)"></i></div>
-    <div class="rw" style="margin-top:8px"><span class="s">${t && t.est ? 'Estimated total from ChatGPT' : d.total ? 'Day total from ChatGPT' : kc ? `${Math.max(0, r0(s.kcal - kc))} kcal left` : 'Nothing logged yet'}</span><span class="pill" style="background:#fff;color:var(--pinkT)">${ICON.heart} ${Math.max(0, cheatAllow(weekStart(k)) - cs.used)} cheat meal left this week</span></div></div>
+    <div class="rw" style="margin-top:8px"><span class="s">${t && t.est ? 'Estimated total from ChatGPT' : d.total ? 'Day total from ChatGPT' : kc ? `${Math.max(0, r0(s.kcal - kc))} kcal left` : 'Nothing logged yet'}</span><span class="pill" style="background:#fff;color:var(--pinkT)">${ICON.heart} ${Math.max(0, cheatAllow(weekStart(k)) - cs.used)} cheat meal left this week</span>${dessertAllow(weekStart(k)) ? `<span class="pill" style="background:#fff;color:#993C1D;margin-left:4px">${Math.max(0, dessertAllow(weekStart(k)) - dessertStatus(k).used)} dessert left</span>` : ''}</div></div>
   ${MEALS.map(([id, l]) => mealBlock(id, l)).join('')}${mealBlock('other', 'Other food')}
   <div class="cd"><p class="t">Body</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px">
     <label class="s">Weight (kg)<input data-body="weight" inputmode="decimal" value="${d.weight ?? ''}"></label><label class="s">Steps<input data-body="steps" inputmode="numeric" value="${d.steps ?? ''}"></label>
@@ -699,6 +703,7 @@ const periodWeek = k => { const ws = weekStart(k); for (let i = 0; i < 7; i++) i
 const wkMinFor = k => periodWeek(k) ? Math.max(1, S.settings.wkMin - 1) : S.settings.wkMin;
 const SHOP = [
   { id: 'cheat', name: 'Extra cheat meal', sub: 'One more planned cheat meal this week', cost: 200 },
+  { id: 'dessert', name: 'Dessert treat', sub: 'One dessert this week that stays on plan. On the Food tab, tag it Dessert treat', cost: 100 },
   { id: 'freeze', name: 'Streak freeze', sub: 'Saves your streak on a day you log nothing. Used by itself, hold up to 3', cost: 120 }];
 const LEVELS = [[0, 'Starter'], [300, 'Getting going'], [800, 'Steady'], [1500, 'Consistent'], [2500, 'Unstoppable'], [4000, 'Legend']];
 function dayPoints(k) {
@@ -765,7 +770,7 @@ function renderRewards() {
   $('v-rewards').innerHTML = `<div class="hd"><div><button class="s" data-back style="font-weight:800;color:var(--peachD)">‹ Back to Today</button><h1>Rewards</h1></div></div>
   <div class="cd" style="background:var(--lilL)"><p class="s" style="color:var(--lilD)">Level ${L.i + 1} · ${L.name}</p><p style="margin:0;font-size:40px;font-weight:800;color:var(--lilT);line-height:1.1">${P.bal.toLocaleString('en-IN')} <span style="font-size:17px">points to spend</span></p>
    <div class="bar" style="background:#fff;margin-top:8px"><i style="width:${L.to ? (P.earned - L.from) / (L.to - L.from) * 100 : 100}%;background:var(--lilD)"></i></div><p class="s" style="margin-top:4px;color:var(--lilD)">${P.earned.toLocaleString('en-IN')} earned in all${L.to ? ` · ${(L.to - P.earned).toLocaleString('en-IN')} more to reach ${LEVELS[L.i + 1][1]}` : ''}</p></div>
-  <div class="cd"><p class="t">Spend your points</p>${SHOP.map(x => { const can = P.bal >= x.cost && !(x.id === 'freeze' && r.freezes >= 3); return `<div class="rw" style="padding:10px 0;border-top:1px solid #F5EAE5"><div style="flex:1"><p style="margin:0;font-weight:800">${x.name}</p><p class="s">${x.sub}</p><p class="s" style="margin-top:2px;font-weight:700;color:var(--lilD)">${x.id === 'freeze' ? `You have ${r.freezes || 0}` : `This week: ${Math.max(0, cheatAllow(ws) - cs.used)} of ${cheatAllow(ws)} left`}</p></div><button class="btn sm" data-buy="${x.id}" style="${can ? 'background:var(--lilD)' : 'background:#EEE;color:#AAA'}" ${can ? '' : 'disabled'}>${x.cost}</button></div>`; }).join('')}</div>
+  <div class="cd"><p class="t">Spend your points</p>${SHOP.map(x => { const can = P.bal >= x.cost && !(x.id === 'freeze' && r.freezes >= 3); return `<div class="rw" style="padding:10px 0;border-top:1px solid #F5EAE5"><div style="flex:1"><p style="margin:0;font-weight:800">${x.name}</p><p class="s">${x.sub}</p><p class="s" style="margin-top:2px;font-weight:700;color:var(--lilD)">${x.id === 'freeze' ? `You have ${r.freezes || 0}` : x.id === 'dessert' ? `This week: ${Math.max(0, dessertAllow(ws) - dessertStatus(tk).used)} of ${dessertAllow(ws)} left` : `This week: ${Math.max(0, cheatAllow(ws) - cs.used)} of ${cheatAllow(ws)} left`}</p></div><button class="btn sm" data-buy="${x.id}" style="${can ? 'background:var(--lilD)' : 'background:#EEE;color:#AAA'}" ${can ? '' : 'disabled'}>${x.cost}</button></div>`; }).join('')}</div>
   <div class="cd"><div class="rw"><p class="t">Today</p><span class="pill" style="background:var(--lilL);color:var(--lilD)">+${today.total}</span></div>${today.items.length ? today.items.map(([l, p]) => `<div class="rw" style="padding:6px 0;border-top:1px solid #F5EAE5"><span>${esc(l)}</span><b style="color:var(--lilD)">+${p}</b></div>`).join('') : '<p class="empty">Hit a goal to earn your first points today.</p>'}</div>
   ${reportCard(repWs || (weekStart(tk) < tk ? weekStart(tk) : addK(weekStart(tk), -7)), true)}
   <div class="cd"><p class="t">How to earn</p>${[['Calories in your good range', 10], ['Protein goal', 10], ['Steps goal', 10], ['All food home-made or planned', 10], ['Morning weigh-in', 5], ['Each course hour', 8], ['Each lecture finished', 5], ['Logged workout', 30], ['Move breaks goal', 10], ['In bed on time', 10], ['7 hours of sleep', 5], ['Perfect day bonus', 25]].map(([l, p]) => `<div class="rw" style="padding:5px 0;border-top:1px solid #F5EAE5;font-size:14px"><span>${l}</span><b>+${p}</b></div>`).join('')}<p class="s" style="margin-top:6px">On period days the step, move and workout goals are easier, and points count the same.</p></div>
@@ -778,8 +783,8 @@ $('v-rewards').addEventListener('click', e => {
   if (b.dataset.buy && !b.disabled) {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap to buy'; return; }
     const x = SHOP.find(s => s.id === b.dataset.buy), rec = { id: x.id, cost: x.cost, k: tk, ws: weekStart(tk) };
-    r.spent.push(rec); if (x.id === 'freeze') r.freezes = (r.freezes || 0) + 1; else r.cheatBonus[rec.ws] = (r.cheatBonus[rec.ws] || 0) + 1;
-    save(); renderRewards(); toast(x.id === 'freeze' ? 'Streak freeze saved for a rainy day' : 'Extra cheat meal unlocked for this week. Enjoy it!', () => { r.spent.pop(); if (x.id === 'freeze') r.freezes--; else r.cheatBonus[rec.ws]--; });
+    r.spent.push(rec); r.dessertBonus ||= {}; if (x.id === 'freeze') r.freezes = (r.freezes || 0) + 1; else if (x.id === 'dessert') r.dessertBonus[rec.ws] = (r.dessertBonus[rec.ws] || 0) + 1; else r.cheatBonus[rec.ws] = (r.cheatBonus[rec.ws] || 0) + 1;
+    save(); renderRewards(); toast(x.id === 'freeze' ? 'Streak freeze saved for a rainy day' : x.id === 'dessert' ? 'Dessert unlocked for this week. Savour it!' : 'Extra cheat meal unlocked for this week. Enjoy it!', () => { r.spent.pop(); if (x.id === 'freeze') r.freezes--; else if (x.id === 'dessert') r.dessertBonus[rec.ws]--; else r.cheatBonus[rec.ws]--; });
   }
 });
 R.rewards = renderRewards;
@@ -830,7 +835,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 15 · 16 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 16 · 16 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
