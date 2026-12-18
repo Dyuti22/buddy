@@ -765,6 +765,7 @@ function renderGameCards() {
   $('t-pts').innerHTML = `<button class="cd" data-open-rw style="display:block;width:100%;text-align:left;background:var(--lilL)"><div class="rw"><div><p class="s" style="color:var(--lilD)">Level ${L.i + 1} · ${L.name}</p><p style="margin:0;font-size:28px;font-weight:800;color:var(--lilT);line-height:1.1">${P.bal.toLocaleString('en-IN')} <span style="font-size:15px">points</span></p></div><span class="pill" style="background:#fff;color:var(--lilD)">+${today.total} today</span></div>
     <div class="bar" style="background:#fff;margin-top:8px"><i style="width:${L.to ? (P.earned - L.from) / (L.to - L.from) * 100 : 100}%;background:var(--lilD)"></i></div><p class="s" style="margin-top:4px;color:var(--lilD)">${L.to ? `${(L.to - P.earned).toLocaleString('en-IN')} to ${LEVELS[L.i + 1][1]}` : 'Top level reached'} · ${r.freezes || 0} freeze${(r.freezes || 0) === 1 ? '' : 's'} · tap for rewards</p></button>`;
   const dow = parse(tk).getDay();
+  $('t-coach').innerHTML = coachCard();
   $('t-report').innerHTML = dow === 0 ? reportCard(weekStart(tk), false) : dow === 1 ? reportCard(addK(weekStart(tk), -7), false) : '';
 }
 $('t-pts').onclick = e => { if (e.target.closest('[data-open-rw]')) go('rewards'); };
@@ -791,6 +792,94 @@ $('v-rewards').addEventListener('click', e => {
   }
 });
 R.rewards = renderRewards;
+
+// ---------- COACH ----------
+// looks at the last two weeks (today is still in progress) for what is working, what is slipping,
+// and the all-or-nothing patterns that perfectionism tends to leave in a log
+const pct = v => r0(v * 100) + '%';
+function coachData(N = 14) {
+  const tk = todayK(), from = [S.start, addK(tk, -N)].sort()[1], days = [];
+  for (let k = from; k < tk; k = addK(k, 1)) days.push(k);
+  const rate = (f, ds = days) => { const v = ds.map(f).filter(x => x !== null && x !== undefined); return v.length >= 3 ? { r: v.filter(Boolean).length / v.length, n: v.length, hit: v.filter(Boolean).length } : null; };
+  const since = d => days.filter(k => k >= d), sd = days.filter(k => k >= S.settings.studyStart);
+  const G = [
+    ['Logging', rate(k => hasLog(k)), 'You keep showing up and logging', 'Log something every day, even a messy day. Data from a bad day is still useful'],
+    ['Calories', rate(k => metrics(k).cal), `Calories mostly in your ${kLo()}–${kHi()} range`, 'Check the Food tab after lunch and plan dinner around what is left'],
+    ['Protein', rate(k => metrics(k).prot), `Protein at ${pMin()} g or more`, 'Put a protein item in every meal: paneer, eggs, dal, curd or a scoop'],
+    ['Steps', rate(k => metrics(k).steps), 'Steps goal hit most days', 'A 15-minute walk after lunch adds about 1,500 steps'],
+    ['Home food', rate(k => metrics(k).food === null ? null : !!metrics(k).food), 'Eating home food or planned meals', 'Pick one easy home dinner for your busiest day'],
+    ['Study', rate(k => metrics(k).study, sd), 'At least one study session most days', 'Same time every day. If an hour feels big, start with 20 minutes'],
+    ['Move breaks', rate(k => moved(k) >= moveGoal(k), since('2026-12-16')), 'Standing up for your move breaks', 'When the reminder rings, stand up before you dismiss it'],
+    ['Bedtime', rate(k => { const b = nightOf(k)?.bed; return b ? bedOnTime(b) : null; }, since('2026-12-15')), 'In bed on time', 'Phone on charge outside the bed 30 minutes before bedtime'],
+    ['Sleep', rate(k => { const s = nightOf(k)?.sleep; return s == null ? null : s >= slGoal(); }, since('2026-12-15')), `${slGoal()}+ hours of sleep`, 'An earlier bedtime is the easiest fix']
+  ].filter(g => g[1]);
+  const right = G.filter(g => g[1].r >= .7).sort((a, b) => b[1].r - a[1].r).slice(0, 3);
+  const wrong = G.filter(g => g[1].r < .5).sort((a, b) => a[1].r - b[1].r).slice(0, 3);
+  // perfectionism patterns
+  const P = [], logged = days.filter(hasLog);
+  const offDay = k => { const m = metrics(k), f = fatScore(k); return hasLog(k) && (m.food === false || (f != null && f < .5) || (m.t && m.t.kcal > kHi() + 300)); };
+  const quiet = days.filter((k, i) => i < days.length - 1 && offDay(k) && !hasLog(days[i + 1])).length;
+  if (quiet) P.push(['Going quiet after a slip', `After an off day you stopped logging the next day ${quiet} time${quiet > 1 ? 's' : ''}.`, 'A slip is one meal, not a ruined week. Log the very next meal and carry on.']);
+  let gaps = 0, run = 0; for (const k of days) { if (!hasLog(k)) run++; else { if (run >= 2) gaps++; run = 0; } } if (run >= 2) gaps++;
+  if (gaps) P.push(['Missing twice in a row', `${gaps} time${gaps > 1 ? 's' : ''} you went 2 or more days without logging.`, 'Use the "never miss twice" rule: a missed day is fine, a second one starts a new habit.']);
+  const zero = sd.filter(k => studyMin(peek(k) || {}) === 0).length, part = sd.filter(k => { const m = studyMin(peek(k) || {}); return m > 0 && !metrics(k).study; }).length;
+  if (sd.length >= 5 && zero / sd.length >= .4 && part <= 1) P.push(['All-or-nothing studying', `${zero} of ${sd.length} days had no study at all, and only ${part} had a short session.`, 'If a full hour feels too big, do 20 minutes. Short sessions keep the habit alive.']);
+  const after = days.filter((k, i) => { if (i === days.length - 1) return false; const t = totals(k), n = totals(days[i + 1]); return t && n && (t.kcal > kHi() + 200 || items(peek(k)).some(x => x.tag === 'cheat' || x.tag === 'out')) && n.kcal < kLo() - 250; }).length;
+  if (after) P.push(['Making up for it', `${after} time${after > 1 ? 's' : ''} a big or cheat day was followed by a very low-calorie day.`, `Don't punish yourself the next day. Just eat normally inside ${kLo()}–${kHi()}: steady beats extreme.`]);
+  const tl = logged.map(totals).filter(t => t && t.kcal), low = tl.filter(t => t.kcal < kLo() - 200).length;
+  if (tl.length >= 5 && low / tl.length >= .35) P.push(['Too strict', `${low} of ${tl.length} logged days were well under ${kLo()} kcal.`, 'Eating too little is hard to keep up and leads to binges. Aim for the middle of your range.']);
+  const fs = ds => { const v = ds.map(fatScore).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const we = fs(logged.filter(k => [0, 6].includes(parse(k).getDay()))), wd = fs(logged.filter(k => ![0, 6].includes(parse(k).getDay())));
+  if (we != null && wd != null && wd - we >= .25) P.push(['Weekend slide', `Your food goals hold ${pct(wd)} on weekdays but ${pct(we)} on weekends.`, 'Plan Saturday and Sunday meals on Friday night, and keep the cheat meal for one of them.']);
+  const good = [];
+  const partial = sd.filter(k => { const m = studyMin(peek(k) || {}); return m > 0 && m < 120; }).length;
+  if (partial >= 3) good.push(`You studied on ${partial} days without doing the full 2 hours. That's consistency, not failure.`);
+  const back = days.filter((k, i) => i > 0 && offDay(days[i - 1]) && hasLog(k) && (fatScore(k) ?? 0) >= .75).length;
+  if (back) good.push(`${back} time${back > 1 ? 's' : ''} you bounced back with a strong day right after an off day.`);
+  const lr = G.find(g => g[0] === 'Logging')?.[1];
+  const score = G.length ? G.reduce((a, g) => a + g[1].r, 0) / G.length : null;
+  const verdict = !days.length || score == null ? null : P.length >= 3 ? ['Perfectionism is getting in the way', 'var(--redL)', 'var(--redT)'] : score >= .75 ? ['Consistent, keep it boring', 'var(--mintL)', 'var(--mintT)'] : score >= .55 ? ['Mostly on track', 'var(--lilL)', 'var(--lilT)'] : ['Time to make it smaller', '#FFF1EC', '#993C1D'];
+  const tries = [...P.map(p => p[2]), ...wrong.map(g => g[3])].slice(0, 3);
+  return { days, G, right, wrong, P, good, score, verdict, tries, lr };
+}
+function coachPrompt(c) {
+  const L = c.days.map(k => { const d = peek(k) || {}, m = metrics(k), t = m.t, its = items(d), nb = nightOf(k);
+    const nm = { out: 'outside', swap: 'planned swap', cheat: 'cheat meal', dessert: 'dessert' }, tags = its.filter(x => nm[x.tag]).map(x => nm[x.tag]); return `${fmt(k)}: ${hasLog(k) ? [t ? `${r0(t.kcal)} kcal` + (t.p ? `, ${r0(t.p)} g protein` : '') : 'food not logged', tags.length ? tags.join(' + ') : its.length ? 'all home food' : '', d.steps != null ? `${d.steps} steps` : '', `study ${studyMin(d)} min`, d.workout ? 'workout done' : '', `${moved(k)} move breaks`, nb?.bed ? `bed ${fmt12(nb.bed)}` : '', nb?.sleep ? `slept ${nb.sleep} h` : '', d.weight != null && !d.weightEst ? `weight ${d.weight} kg` : '', onPeriod(k) ? 'period day' : ''].filter(Boolean).join(', ') : 'nothing logged'}`; });
+  return `You're my honest, kind consistency coach. I'm on a 365-day plan (day ${diff(S.start, todayK()) + 1}) with two goals: switching jobs (studying system design and Java core, 1 hour each a day; 1 session counts as a win) and fat loss.
+My targets: ${kLo()}–${kHi()} kcal, ${pMin()} g+ protein, ${stepGoal(todayK()).toLocaleString("en-IN")}+ steps, mostly home food (1 planned cheat meal a week), ${S.settings.wkMin ?? 2} home workouts a week, ${moveGoal()} move breaks a day, in bed by ${fmt12(S.settings.sleepBy)}, ${slGoal()}+ h sleep.
+I think I might be a perfectionist: all-or-nothing days, giving up after a slip, or overdoing it to make up. Here is my log for the last ${c.days.length} days:
+${L.join('\n')}
+
+Please tell me:
+1. What I'm doing right (be specific, with numbers).
+2. What's going wrong, and whether it looks like perfectionism or something else.
+3. Three small, specific changes for next week.
+Keep it short and direct, and ask me one question about what's getting in my way.`;
+}
+function coachCard() {
+  const c = coachData(); if (!c.verdict) return '';
+  const [v, bg, fg] = c.verdict, top = c.P[0] ? c.P[0][2] : c.wrong[0] ? c.wrong[0][3] : c.right[0] ? `${c.right[0][2]}. Keep doing exactly that.` : '';
+  return `<button class="cd" data-open-coach style="display:block;width:100%;text-align:left;background:${bg}"><div class="rw"><p class="s" style="color:${fg};font-weight:800">Your coach · last ${c.days.length} days</p><span class="s" style="color:${fg}">See review ›</span></div><p style="margin:2px 0 0;font-size:20px;font-weight:800;color:${fg}">${v}</p>${top ? `<p style="margin:4px 0 0;font-size:14px;color:${fg}">${esc(top)}</p>` : ''}</button>`;
+}
+function renderCoach() {
+  const c = coachData(), li = (t, s, col) => `<div style="padding:8px 0;border-top:1px solid #F5EAE5"><p style="margin:0;font-weight:800;color:${col || 'inherit'}">${t}</p>${s ? `<p class="s" style="margin-top:2px">${s}</p>` : ''}</div>`;
+  const bar = (l, x) => `<div class="rw" style="padding:5px 0;gap:8px"><span style="width:96px;font-size:14px">${l}</span><div class="bar" style="flex:1;margin:0"><i style="width:${x.r * 100}%;background:${x.r >= .7 ? 'var(--mintD)' : x.r >= .5 ? 'var(--lilD)' : 'var(--coral)'}"></i></div><b style="width:64px;text-align:right;font-size:13px">${x.hit} of ${x.n}</b></div>`;
+  $('v-coach').innerHTML = `<div class="hd"><div><button class="s" data-back style="font-weight:800;color:var(--peachD)">‹ Back to Today</button><h1>Your coach</h1></div></div>
+  ${!c.verdict ? `<div class="cd"><p class="t">Not enough to go on yet</p><p class="s">Log a few days and your review shows up here.</p></div>` : `
+  <div class="cd" style="background:${c.verdict[1]}"><p class="s" style="color:${c.verdict[2]}">${fmt(c.days[0], { day: 'numeric', month: 'short' })} – ${fmt(c.days[c.days.length - 1], { day: 'numeric', month: 'short' })}</p><p style="margin:2px 0 0;font-size:26px;font-weight:800;color:${c.verdict[2]};line-height:1.15">${c.verdict[0]}</p><p class="s" style="margin-top:4px;color:${c.verdict[2]}">Goals met on ${pct(c.score)} of tracked days. Around 80% is a great, sustainable pace: 100% isn't the goal.</p></div>
+  <div class="cd"><p class="t" style="color:var(--mintT)">What you're doing right</p>${c.right.length || c.good.length ? c.right.map(g => li(g[2], `${g[1].hit} of ${g[1].n} days`)).join('') + c.good.map(g => li(g)).join('') : '<p class="s">Nothing is above 70% yet. Pick one goal from below and make it your only focus this week.</p>'}</div>
+  <div class="cd"><p class="t" style="color:#993C1D">What's slipping</p>${c.wrong.length ? c.wrong.map(g => li(g[0], `${g[1].hit} of ${g[1].n} days · ${g[3]}.`)).join('') : '<p class="s">Nothing is below 50%. Nice and steady.</p>'}</div>
+  <div class="cd" style="background:var(--lilL)"><p class="t" style="color:var(--lilT)">Perfectionism check</p>${c.P.length ? c.P.map(p => li(p[0], `${p[1]} ${p[2]}`, 'var(--lilT)')).join('') : `<p class="s" style="color:var(--lilD)">No all-or-nothing patterns in these ${c.days.length} days. You're keeping going even when a day isn't perfect.</p>`}</div>
+  ${c.tries.length ? `<div class="cd"><p class="t">Try this week</p>${c.tries.map((t, i) => `<div class="rw" style="padding:8px 0;border-top:1px solid #F5EAE5;gap:10px;justify-content:flex-start;align-items:flex-start"><b style="width:24px;height:24px;border-radius:12px;background:var(--peachD);color:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:13px">${i + 1}</b><span style="font-size:15px">${esc(t)}</span></div>`).join('')}</div>` : ''}
+  <div class="cd"><p class="t">Every goal</p>${c.G.map(g => bar(g[0], g[1])).join('')}</div>`}
+  <div class="cd"><p class="t">Talk it through with AI</p><p class="s">Copies your last ${c.days.length || 14} days and a coaching prompt. Paste it into a new chat for a deeper review.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm" id="co-copy" style="background:var(--lilD)">Copy for AI</button><a class="btn sm sec" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a><a class="btn sm sec" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a></div></div>`;
+}
+$('v-coach').addEventListener('click', async e => {
+  if (e.target.closest('[data-back]')) return go('today');
+  if (e.target.closest('#co-copy')) { const txt = coachPrompt(coachData()); try { await navigator.clipboard.writeText(txt); toast('Copied. Open a new chat and paste it.'); } catch (er) { toast("Couldn't copy here, try again"); } }
+});
+R.coach = renderCoach;
+$('t-coach').onclick = e => { if (e.target.closest('[data-open-coach]')) go('coach'); };
 
 // ---------- SETTINGS, BACKUP, SYNC ----------
 const SYNCK = 'buddy.sync';
@@ -838,7 +927,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 17 · 16 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 18 · 18 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
