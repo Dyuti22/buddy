@@ -32,9 +32,10 @@ const items = d => d ? Object.values(d.meals || {}).flat() : [];
 const stepGoal = k => { let g = S.stepGoals[0].goal; for (const s of S.stepGoals) if (s.from <= k) g = s.goal; return g; };
 const kLo = () => S.settings.kcalMin ?? 1500, kHi = () => S.settings.kcalMax ?? 1800, slGoal = () => S.settings.sleepGoal ?? 7;
 const pMin = () => S.settings.proteinMin ?? S.settings.protein;
-// one full study session (one course's daily time) makes the day a study win
-const studyWin = d => S.courses.some(c => (d?.study?.[c.id] || 0) >= c.daily);
-const sessionMin = () => Math.min(...S.courses.map(c => c.daily));
+// a short study session (25 min by default, either course or both) makes the day a study win; a full hour is a bonus
+const winMin = () => S.settings.studyWinMin ?? 25;
+const studyWin = d => studyMin(d || {}) >= winMin();
+const sessionMin = winMin;
 const studyTarget = () => S.courses.reduce((a, c) => a + (c.daily || 0), 0);
 const studyMin = d => d && d.study ? Object.values(d.study).reduce((a, b) => a + b, 0) : 0;
 const weekStart = k => { const d = parse(k); return addK(k, -((d.getDay() + 6) % 7)); };
@@ -335,7 +336,7 @@ function renderStudy() {
   <div class="cd" style="background:var(--lilL)"><div class="rw" style="align-items:center">${ring(tot / tgt, 'var(--lilD)', '#fff', r1(tot / 60) + ' h', 92, 'of ' + r1(tgt / 60) + ' h')}
    <div style="flex:1">${S.courses.map(c => { const mins = d.study?.[c.id] || 0, on = T && T.c === c.id; return `<div style="margin:4px 0 10px"><div class="rw"><span style="font-weight:800;color:var(--lilT)">${esc(c.name)}</span><span class="s">${mins}/${c.daily} min</span></div>
      <div class="rw" style="margin-top:4px;justify-content:flex-start;flex-wrap:wrap;gap:6px"><button class="pill" data-tm="${c.id}" style="min-height:34px;padding:0 12px;${on ? 'background:var(--lilD);color:#fff' : 'background:#fff;color:var(--lilD)'}">${on ? ICON.pause + ' <span id="tm-el">' + Math.floor(el / 60) + ':' + pad(el % 60) + '</span>' : ICON.play + ' Start'}</button><button class="pill" data-am="${c.id}|15" style="min-height:34px;background:#fff;color:var(--lilD)">+15</button><button class="pill" data-am="${c.id}|30" style="min-height:34px;background:#fff;color:var(--lilD)">+30</button><button class="pill" data-am="${c.id}|-15" style="min-height:34px;background:#fff;color:var(--mute)">−15</button></div></div>`; }).join('')}</div></div>
-   <p class="s" style="color:var(--lilD);margin-top:2px">${tot >= tgt ? 'Both sessions done today. Amazing!' : studyWin(d) ? `Today counts as a win. ${tgt - tot} more minutes for a full day` : `Finish one session (${sessionMin()} min) to make today a win`}</p></div>
+   <p class="s" style="color:var(--lilD);margin-top:2px">${tot >= tgt ? 'Both sessions done today. Amazing!' : studyWin(d) ? `Today counts as a win! Anything more is a bonus` : `${Math.max(0, winMin() - tot)} minutes to make today a win. Start small, momentum first`}</p></div>
   ${S.courses.map(c => courseCard(c)).join('')}
   <div class="cd"><details><summary class="rw"><p class="t">Add a subject</p><span class="pill" style="background:var(--lilL);color:var(--lilD)">+ Add</span></summary>
     <form id="s-add" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px"><input name="n" placeholder="Subject, like DSA" aria-label="Subject name" required style="grid-column:1/-1"><input name="l" inputmode="numeric" placeholder="Lectures or topics" aria-label="Number of lectures"><input name="m" inputmode="numeric" placeholder="Minutes a day" aria-label="Minutes a day"><button class="btn" style="grid-column:1/-1">Add subject</button></form></details></div>`;
@@ -458,7 +459,7 @@ function renderProgress() {
   ${chart('Sleep hours', sl, buckets, blab, slT, '#7F77DD', 'var(--lilL)', v => v >= slT, 'goal ' + slT + ' h', v => r1(v))}
   ${bedtimeCard(ks)}
   ${chart('Move breaks', series(k => k <= todayK() && peek(k)?.move ? moved(k) : null), buckets, blab, moveGoal(), 'var(--coral)', 'var(--coralL)', v => v >= moveGoal(), 'goal ' + moveGoal() + ' a day', v => r1(v))}
-  ${chart('Study minutes', sm, buckets, blab, sessionMin(), 'var(--lilD)', 'var(--lilL)', v => v >= sessionMin(), 'win from ' + sessionMin() + ' min · full day ' + tgt, v => r0(v))}
+  ${chart('Study minutes', sm, buckets, blab, sessionMin(), 'var(--lilD)', 'var(--lilL)', v => v >= sessionMin(), 'win from ' + winMin() + ' min', v => r0(v))}
   <div class="cd"><div class="rw"><p class="t">Where your food came from</p><span class="s">${tagN} items</span></div>
    ${tagN ? `<div style="display:flex;height:16px;border-radius:9px;overflow:hidden;margin:10px 0 6px">${TAGORDER.filter(t => tags[t]).map(t => `<i style="width:${tags[t] / tagN * 100}%;background:${{ home: 'var(--leaf)', swap: 'var(--mint)', cheat: 'var(--pinkM)', out: 'var(--red)' }[t]}"></i>`).join('')}</div><div>${TAGORDER.map(t => `<span class="pill" style="background:${TAGS[t][1]};color:${TAGS[t][2]};margin:3px 4px 0 0">${TAGS[t][0]} ${tags[t]}</span>`).join('')}</div>` : '<p class="empty">No meals logged in this range.</p>'}</div>
   <div class="cd"><div class="rw"><p class="t">Your year</p><span class="s">Day ${diff(S.start, tk) + 1} of ${S.goalDays}</span></div>${heatmap()}<p class="s" style="margin-top:6px">Darker means more of your goals were hit that day.</p></div>`;
@@ -714,6 +715,7 @@ function dayPoints(k) {
   const m = metrics(k), d = peek(k) || {}, it = [], add = (l, p, ok) => { if (ok) it.push([l, p]); };
   add('Calories in range', 10, m.cal); add('Protein goal', 10, m.prot); add('Steps goal', 10, m.steps); add('Home food on plan', 10, !!m.food);
   add('Weigh-in', 5, d.weight != null && !d.weightEst);
+  if (k >= S.settings.studyStart) add(`Study session (${winMin()} min)`, 8, studyWin(peek(k)));
   if (k >= S.settings.studyStart) for (const c of S.courses) add(`${c.name} hour`, 8, (d.study?.[c.id] || 0) >= c.daily);
   const lec = S.courses.reduce((a, c) => a + c.lectures.filter(x => x.done === k).length, 0); if (lec) it.push([`Lecture${lec > 1 ? 's' : ''} done ×${lec}`, 5 * lec]);
   add('Workout logged', 30, d.workout); add('Move breaks goal', 10, d.move && moved(k) >= moveGoal(k));
@@ -739,7 +741,7 @@ function weekReport(ws) {
     ['Protein', hit(k => metrics(k).prot) / n, 'Add paneer, eggs, Greek yogurt or a SuperYou scoop'],
     ['Steps', hit(k => metrics(k).steps) / n, 'A 15-minute walk after lunch adds about 1,500 steps'],
     ['Home food', hit(k => !!metrics(k).food) / n, 'Plan one easy home dinner for your busiest day'],
-    ['Study', sd.length ? sd.filter(k => metrics(k).study).length / sd.length : null, 'Same time every day: one hour of each before dinner'],
+    ['Study', sd.length ? sd.filter(k => metrics(k).study).length / sd.length : null, 'Same time every day, after dinner: just 25 minutes'],
     ['Workouts', addK(ws, 6) >= '2026-12-16' ? Math.min(1, wn / wkMinFor(ws)) : null, 'Put Day 1 and Day 2 in your calendar like meetings'],
     ['Move breaks', since('2026-12-16', k => moved(k) >= moveGoal(k)), 'When the reminder rings, stand up before you tap it away'],
     ['Bedtime', since('2026-12-15', k => { const b = nightOf(k)?.bed; return b && bedOnTime(b); }), 'Phone on charge outside the bed at 11'],
@@ -777,7 +779,7 @@ function renderRewards() {
   <div class="cd"><p class="t">Spend your points</p>${SHOP.map(x => { const can = P.bal >= x.cost && !(x.id === 'freeze' && r.freezes >= 3); return `<div class="rw" style="padding:10px 0;border-top:1px solid #F5EAE5"><div style="flex:1"><p style="margin:0;font-weight:800">${x.name}</p><p class="s">${x.sub}</p><p class="s" style="margin-top:2px;font-weight:700;color:var(--lilD)">${x.id === 'freeze' ? `You have ${r.freezes || 0}` : x.id === 'dessert' ? `This week: ${Math.max(0, dessertAllow(ws) - dessertStatus(tk).used)} of ${dessertAllow(ws)} left` : `This week: ${Math.max(0, cheatAllow(ws) - cs.used)} of ${cheatAllow(ws)} left`}</p></div><button class="btn sm" data-buy="${x.id}" style="${can ? 'background:var(--lilD)' : 'background:#EEE;color:#AAA'}" ${can ? '' : 'disabled'}>${x.cost}</button></div>`; }).join('')}</div>
   <div class="cd"><div class="rw"><p class="t">Today</p><span class="pill" style="background:var(--lilL);color:var(--lilD)">+${today.total}</span></div>${today.items.length ? today.items.map(([l, p]) => `<div class="rw" style="padding:6px 0;border-top:1px solid #F5EAE5"><span>${esc(l)}</span><b style="color:var(--lilD)">+${p}</b></div>`).join('') : '<p class="empty">Hit a goal to earn your first points today.</p>'}</div>
   ${reportCard(repWs || (weekStart(tk) < tk ? weekStart(tk) : addK(weekStart(tk), -7)), true)}
-  <div class="cd"><p class="t">How to earn</p>${[['Calories in your good range', 10], ['Protein goal', 10], ['Steps goal', 10], ['All food home-made or planned', 10], ['Morning weigh-in', 5], ['Each course hour', 8], ['Each lecture finished', 5], ['Logged workout', 30], ['Move breaks goal', 10], ['In bed on time', 10], ['7 hours of sleep', 5], ['Perfect day bonus', 25]].map(([l, p]) => `<div class="rw" style="padding:5px 0;border-top:1px solid #F5EAE5;font-size:14px"><span>${l}</span><b>+${p}</b></div>`).join('')}<p class="s" style="margin-top:6px">On period days the step, move and workout goals are easier, and points count the same.</p></div>
+  <div class="cd"><p class="t">How to earn</p>${[['Calories in your good range', 10], ['Protein goal', 10], ['Steps goal', 10], ['All food home-made or planned', 10], ['Morning weigh-in', 5], [`Study session (${winMin()} min)`, 8], ['Each full course hour (bonus)', 8], ['Each lecture finished', 5], ['Logged workout', 30], ['Move breaks goal', 10], ['In bed on time', 10], ['7 hours of sleep', 5], ['Perfect day bonus', 25]].map(([l, p]) => `<div class="rw" style="padding:5px 0;border-top:1px solid #F5EAE5;font-size:14px"><span>${l}</span><b>+${p}</b></div>`).join('')}<p class="s" style="margin-top:6px">On period days the step, move and workout goals are easier, and points count the same.</p></div>
   ${r.spent.length ? `<div class="cd"><p class="t">Spent</p>${[...r.spent].reverse().slice(0, 10).map(x => `<div class="rw" style="padding:5px 0;border-top:1px solid #F5EAE5;font-size:14px"><span>${esc(SHOP.find(s => s.id === x.id)?.name || x.id)} <span class="s">${fmt(x.k, { day: 'numeric', month: 'short' })}</span></span><b>−${x.cost}</b></div>`).join('')}</div>` : ''}`;
 }
 $('v-rewards').addEventListener('click', e => {
@@ -808,7 +810,7 @@ function coachData(N = 14) {
     ['Protein', rate(k => metrics(k).prot), `Protein at ${pMin()} g or more`, 'Put a protein item in every meal: paneer, eggs, dal, curd or a scoop'],
     ['Steps', rate(k => metrics(k).steps), 'Steps goal hit most days', 'A 15-minute walk after lunch adds about 1,500 steps'],
     ['Home food', rate(k => metrics(k).food === null ? null : !!metrics(k).food), 'Eating home food or planned meals', 'Pick one easy home dinner for your busiest day'],
-    ['Study', rate(k => metrics(k).study, sd), 'At least one study session most days', 'Same time every day. If an hour feels big, start with 20 minutes'],
+    ['Study', rate(k => metrics(k).study, sd), 'At least one study session most days', 'Same time every day, 25 minutes. On tired days, one short Java video counts'],
     ['Move breaks', rate(k => moved(k) >= moveGoal(k), since('2026-12-16')), 'Standing up for your move breaks', 'When the reminder rings, stand up before you dismiss it'],
     ['Bedtime', rate(k => { const b = nightOf(k)?.bed; return b ? bedOnTime(b) : null; }, since('2026-12-15')), 'In bed on time', 'Phone on charge outside the bed 30 minutes before bedtime'],
     ['Sleep', rate(k => { const s = nightOf(k)?.sleep; return s == null ? null : s >= slGoal(); }, since('2026-12-15')), `${slGoal()}+ hours of sleep`, 'An earlier bedtime is the easiest fix']
@@ -845,7 +847,7 @@ function coachData(N = 14) {
 function coachPrompt(c) {
   const L = c.days.map(k => { const d = peek(k) || {}, m = metrics(k), t = m.t, its = items(d), nb = nightOf(k);
     const nm = { out: 'outside', swap: 'planned swap', cheat: 'cheat meal', dessert: 'dessert' }, tags = its.filter(x => nm[x.tag]).map(x => nm[x.tag]); return `${fmt(k)}: ${hasLog(k) ? [t ? `${r0(t.kcal)} kcal` + (t.p ? `, ${r0(t.p)} g protein` : '') : 'food not logged', tags.length ? tags.join(' + ') : its.length ? 'all home food' : '', d.steps != null ? `${d.steps} steps` : '', `study ${studyMin(d)} min`, d.workout ? 'workout done' : '', `${moved(k)} move breaks`, nb?.bed ? `bed ${fmt12(nb.bed)}` : '', nb?.sleep ? `slept ${nb.sleep} h` : '', d.weight != null && !d.weightEst ? `weight ${d.weight} kg` : '', onPeriod(k) ? 'period day' : ''].filter(Boolean).join(', ') : 'nothing logged'}`; });
-  return `You're my honest, kind consistency coach. I'm on a 365-day plan (day ${diff(S.start, todayK()) + 1}) with two goals: switching jobs (studying system design and Java core, 1 hour each a day; 1 session counts as a win) and fat loss.
+  return `You're my honest, kind consistency coach. I'm on a 365-day plan (day ${diff(S.start, todayK()) + 1}) with two goals: switching jobs (studying system design and Java core, building momentum first: 25 minutes a day of either counts as a win, a full hour is a bonus) and fat loss.
 My targets: ${kLo()}–${kHi()} kcal, ${pMin()} g+ protein, ${stepGoal(todayK()).toLocaleString("en-IN")}+ steps, mostly home food (1 planned cheat meal a week), ${S.settings.wkMin ?? 2} home workouts a week, ${moveGoal()} move breaks a day, in bed by ${fmt12(S.settings.sleepBy)}, ${slGoal()}+ h sleep.
 I think I might be a perfectionist: all-or-nothing days, giving up after a slip, or overdoing it to make up. Here is my log for the last ${c.days.length} days:
 ${L.join('\n')}
@@ -919,7 +921,7 @@ function renderSettings() {
   <div class="cd"><p class="t">Step goal</p><p class="s">Now ${stepGoal(todayK()).toLocaleString('en-IN')} steps. Raising it starts from today, so past days keep their old goal.</p>
     <form id="st-stepf" class="rw" style="margin-top:8px;flex-wrap:nowrap"><input id="st-step" inputmode="numeric" placeholder="New goal, like 7000" aria-label="New step goal"><button class="btn sm">Set</button></form>
     <p class="s" style="margin-top:6px">${S.stepGoals.map(g => `${g.goal.toLocaleString('en-IN')} from ${fmt(g.from, { day: 'numeric', month: 'short' })}`).join(' · ')}</p></div>
-  <div class="cd"><p class="t">Study time a day</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px">${S.courses.map(c => f('st-c-' + c.id, esc(c.name) + ' (min)', c.daily)).join('')}</div></div>
+  <div class="cd"><p class="t">Study time a day</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px">${f('st-win', 'Win from (min)', winMin())}${S.courses.map(c => f('st-c-' + c.id, esc(c.name) + ' full (min)', c.daily)).join('')}</div></div>
   <div class="cd"><p class="t">Journey</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px">${f('st-start', 'Day 1', S.start, 'text', 'type="date"')}${f('st-goal', 'Goal (days)', S.goalDays)}</div></div>
   <button class="btn" id="st-save" style="width:100%;margin-bottom:10px">Save settings</button>
   <div class="cd"><p class="t">ChatGPT</p><p class="s">Paste this into your ChatGPT food chat once. Its replies can then be pasted on the Food tab.</p><button class="btn sm sec" id="st-gpt" style="margin-top:8px">Copy ChatGPT prompt</button></div>
@@ -927,7 +929,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 18 · 18 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 19 · 18 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
@@ -938,7 +940,7 @@ $('v-settings').addEventListener('click', async e => {
   if (b.id === 'st-save') {
     const g = (id, d) => { const v = num($(id).value); return v == null ? d : v; };
     s.kcal = r0(g('st-kcal', s.kcal)); s.kcalMin = r0(g('st-klo', kLo())); s.kcalMax = Math.max(s.kcalMin, r0(g('st-khi', kHi()))); s.protein = r0(g('st-p', s.protein)); s.proteinMin = Math.min(s.protein, r0(g('st-pmin', pMin()))); s.wkMin = r0(g('st-wmin', s.wkMin)); s.wkMax = Math.max(s.wkMin, r0(g('st-wmax', s.wkMax))); s.cheatPerWeek = Math.max(0, r0(g('st-cheat', s.cheatPerWeek)));
-    if ($('st-sleep').value) s.sleepBy = $('st-sleep').value; s.moveGoal = Math.min(18, Math.max(1, r0(g('st-mvg', moveGoal())))); s.sleepGoal = Math.min(12, Math.max(4, r1(g('st-slg', s.sleepGoal || 7)))); for (const c of S.courses) c.daily = Math.max(5, r0(g('st-c-' + c.id, c.daily)));
+    if ($('st-sleep').value) s.sleepBy = $('st-sleep').value; s.moveGoal = Math.min(18, Math.max(1, r0(g('st-mvg', moveGoal())))); s.sleepGoal = Math.min(12, Math.max(4, r1(g('st-slg', s.sleepGoal || 7)))); s.studyWinMin = Math.min(240, Math.max(5, r0(g('st-win', winMin())))); for (const c of S.courses) c.daily = Math.max(5, r0(g('st-c-' + c.id, c.daily)));
     if ($('st-start').value) S.start = $('st-start').value; S.goalDays = Math.max(7, r0(g('st-goal', S.goalDays))); save(); renderSettings(); toast('Settings saved'); return;
   }
   if (b.id === 'st-gpt') { try { await navigator.clipboard.writeText(GPT_PROMPT); toast('Prompt copied'); } catch (er) { toast("Couldn't copy. Open the Food tab and use Paste from ChatGPT."); } return; }
