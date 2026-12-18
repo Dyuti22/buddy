@@ -243,7 +243,7 @@ $('t-addtodo').onsubmit = e => { e.preventDefault(); const v = $('t-newtodo').va
 // ---------- placeholders filled in below ----------
 let foodDate = todayK(), addMeal = null;
 const R = { today: renderToday };
-function render() { if (typeof wkPlanCheck === 'function') wkPlanCheck(); (R[tab] || (() => { }))(); }
+function render() { if (typeof wkPlanCheck === 'function') wkPlanCheck(); if (typeof javaPlanCheck === 'function') javaPlanCheck(); (R[tab] || (() => { }))(); }
 
 // ---------- FOOD ----------
 const GPT_PROMPT = `From now on, whenever I tell you what I ate, reply with one line per food item in exactly this format and nothing else:
@@ -325,6 +325,45 @@ $('v-food').addEventListener('change', e => {
 });
 R.food = renderFood;
 
+// ---------- JAVA COURSE PLAN ----------
+// Udemy "Industry-Ready Java Spring Boot: Cloud, and Spring AI", trimmed to what matters for an SDE-2 backend + AI switch.
+// * must-watch, - skim at 2x, y = not in the course (find a short YouTube video or article), d = already done
+const JPLAN = [
+  ['Core Java', ['*How Java Works', '*JDK, JRE, and JVM', '*Stack and Heap', 'd*Mutable vs. Immutable Strings', 'd*StringBuffer and StringBuilder', 'dStatic Variable', 'dStatic Method', 'dStatic Block', 'dMultiple Inheritance', 'd*Method Overriding', 'd*Polymorphism', 'd*Dynamic Method Dispatch', 'd*final Keyword', 'dAccess Modifiers', 'd*Object Class: equals(), toString(), hashCode()', 'd*Wrapper Class', 'd-Upcasting and Downcasting', 'dCore Java Quiz']],
+  ['Advance Java', ['-Abstract Keyword', '-Inner Class', '-Anonymous Inner Class', '-What Is an Interface?', '-More on Interfaces', '-Need for an Interface', '-Enum Class', '*Types of Interface', '*What Is an Annotation?', '*New Functional Interface', '*Lambda Expression', 'Lambda Expression with Return', '*Exception Hierarchy', '-Custom Exception', '-Ducking Exceptions Using throws', 'try-with-resources', '-What Are Threads?', '-Multiple Threads', '*Runnable vs Thread', '*Race Condition', '*Thread States', 'y*ExecutorService and thread pools', 'y*CompletableFuture', 'y*synchronized vs Lock, and volatile', '-Collection API', '-ArrayList', '-Set', '*Map', 'y*HashMap internals (hashing, buckets, collisions)', 'y*ConcurrentHashMap', '*Comparator vs Comparable', 'Using Wildcard Types in Generics', '*Upper and lower bounds in Generics', '-New Date and Time API in Java', '-forEach Method', '*Stream API', '*map(), filter(), reduce(), and sorted()', 'Parallel Stream', '*Optional Class', '-Method Reference', '-Constructor Reference', '-Introduction to Serialization and Deserialization', 'Transient (Selective Serialization)', 'Advance Java Quiz']],
+  ['DSA basics', ['*Big O Notation, Time Complexity', 'Recursion', 'Quick sort Theory', 'Merge Sort Theory']],
+  ['SQL, JDBC, testing and Git', ['COMMIT and ROLLBACK Commands', '-INNER JOIN', '-LEFT JOIN', 'y*SQL: GROUP BY, HAVING, subqueries, window functions', '*Statement vs PreparedStatement', '-Nested, Repeated and Parameterized Tests', '-Parameterized Tests with @CsvSource', 'yMockito basics', '-Git Rebase', '-Git Merge Conflicts']],
+  ['Hibernate and JPA', ['-Fundamentals Before Hibernate and Limitations of JDBC', '*JPA and Hibernate as an ORM Framework', '-Hibernate Architecture', '*Lazy Loading vs Eager Loading in Hibernate', 'y*N+1 query problem', '*Level 1 Cache in Hibernate', '*Level 2 Cache in Hibernate (EhCache)', '-Exploring @GeneratedValue and @SequenceGenerator', '-Hibernate One-to-One Mapping', '*Hibernate One-to-Many and Many-to-One Mapping', '-Hibernate ManyToMany Association Mapping', '-Introduction to HQL (JPQL) and Bulk Operations', 'yEntity states: transient, persistent, detached', 'y*How @Transactional works (propagation, self-call)', '-Query DSL (Spring Data JPA)', 'Hibernate Quiz']],
+  ['Spring core', ['*IoC and DI', '*Spring vs Spring Boot', '-Autowiring in Spring Boot', '*Scopes', '*Constructor Injection', '*@Primary and @Qualifier', '*Component Stereotype Annotation', '*Autowire Field, Constructor, Setter', 'Spring Framework & Spring Boot: Core Concepts Quiz']],
+  ['Spring web and REST', ['*DispatcherServlet', '*DispatcherServlet, View Resolver and Summary', '-What Is REST?', '-HTTP Methods', 'Content Negotiation', 'ResponseEntity', '-Creating DTOs for Order', '-Logging with Spring Boot']],
+  ['Spring AOP', ['Introduction to Spring AOP and Logging Calls', '*AOP Concepts', 'Before Advice', 'Join Point and After Advice', '*Performance Monitoring Using Around Advice', 'Validating Input Using Around Advice', 'Spring AOP Quiz']],
+  ['Spring Security', ['*Spring Security Filters', '*What Is CSRF?', 'Security Configuration', '*AuthenticationProvider', '*Creating a UserDetailsService', 'UserDetails and UserPrincipal', 'What Is BCrypt?', '*Securing the Job App: CORS and Security Configuration', 'Spring Security Quiz']],
+  ['JWT and OAuth2', ['*Why JWT?', '*What Is JWT?', '*Token Generation Flow', '*Creating a JWT Filter', '*Setting Auth Token in SecurityContext', 'JWT Summary', 'Implementing OAuth2', 'JWT & OAuth2 Quiz']],
+  ['Microservices', ['*What Are Microservices?', '-Cloud Native', 'ResponseEntity and Exception Handling in Quiz App', '*Need of Service Discovery', '*Working with Feign', '*Load Balancing', '*API Gateway', '*Implementing Global Exception Handler in Microservice', 'y*Circuit breaker with Resilience4j', 'y*Kafka basics', 'ySaga pattern', 'Microservice Quiz']],
+  ['Docker', ['*Containerization and What Is Docker', '*Docker Architecture', '-Docker Commands', '*Dockerfile For Docker Images', '-Running Spring Boot Web App On Docker', '*Docker Compose', 'Docker Volumes', 'Docker Quiz']],
+  ['Spring AI', ['Why Spring AI', '*Working with ChatClient', 'ChatResponse and Metadata', 'ChatClient Builder', '*Spring AI Memory Advisor', 'Running Model Locally With Ollama', 'Spring AI With Ollama', 'Prompt Template', 'Implementing Prompt Template', '*What Are Embeddings?', '*What Is Cosine Similarity', '*Vector Database Introduction', 'Simple Vector Store', 'Token Text Splitter', 'PGvector Store Introduction', 'PGvector Setup', 'PGvector Implementation', '*What Is RAG?', '*RAG Implementation', 'Structured Output Converter', 'List Output Converter', 'Bean Output Converter', 'Bean Output Converter With List', 'Spring AI Quiz']],
+  ['LangChain4j', ['*LangChain4j AiServices', 'Chain of Thought', '*Tools and AI Agents Part 1', '*Tools and AI Agents Part 2', 'Reasoning Effort and Instructions']],
+  ['Your own AI project', ['y*Pick an idea and sketch the design', 'y*Build a Spring Boot RAG app with Spring AI and PGvector', 'y*Dockerise it and put it on GitHub with a good README']],
+  ['Cloud (AWS)', ['AWS Services and IAM', 'Introduction to ECS and Configuring AWS CLI', 'Running Postgres and Java App Tasks with ECR']],
+  ['Kubernetes', ['Introduction to Kubernetes and Why We Need It', '*Kubernetes Architecture Explained', 'Understanding Kubernetes Manifest YAML Files', 'Introduction to Kubernetes Services', '*ClusterIP Service Explained', '*NodePort Service Explained', '*LoadBalancer Service Explained', '-Namespaces in Kubernetes', '-Labels and Selectors in Kubernetes', '*Kubernetes Deployments: ReplicaSets, Scaling & Self-Healing', '*Rolling Updates & Rollbacks', '-Kubernetes Sidecar Containers', '-Kubernetes Pod Statuses', '-Stateful Applications & StatefulSets Explained', '*Environment Variables, ConfigMaps & Secrets', '-Kubernetes Autoscaling Introduction', '-Helm: Kubernetes Package Manager', '-Argo CD', '-Deployment Strategies: Blue-Green']],
+  ['Jenkins', ['Introduction to Jenkins, Build and Deployment', 'Introduction to Jenkins Pipeline', 'CI/CD Pipelines with Jenkins, Docker and Kubernetes']]
+];
+function buildJavaPlan() {
+  const out = []; let n = 0;
+  for (const [sec, list] of JPLAN) for (let s of list) {
+    const x = { n: ++n, t: '', sec, done: null };
+    for (;;) { const f = s[0]; if (f === 'd') x.done = 'before'; else if (f === '*') x.imp = 1; else if (f === '-') x.skim = 1; else if (f === 'y') x.yt = 1; else break; s = s.slice(1); }
+    x.t = s; out.push(x);
+  }
+  return out;
+}
+// swap the old YouTube playlist for the Udemy plan once; old ticks are kept so past points still count
+function javaPlanCheck() {
+  const c = S.courses?.find(c => c.id === 'java'); if (!c || c.plan === 'udemy1') return;
+  c.old = (c.old || []).concat(c.lectures || []); c.lectures = buildJavaPlan(); c.plan = 'udemy1'; c.name = 'Java + Spring'; save();
+}
+const allLecs = c => (c.old || []).concat(c.lectures);
+
 // ---------- STUDY ----------
 let showAll = {}, editNames = false, showSkip = {}, tick = 0;
 function addStudy(c, mins, k = todayK()) { const d = day(k); d.study ||= {}; d.study[c] = Math.max(0, (d.study[c] || 0) + mins); }
@@ -344,13 +383,18 @@ function renderStudy() {
 function courseCard(c) {
   const live = c.lectures.filter(x => !x.skipped), done = live.filter(x => x.done).length, pct = live.length ? r0(done / live.length * 100) : 0;
   const sk = c.lectures.filter(x => x.skipped), nxI = live.findIndex(x => !x.done);
-  const list = showAll[c.id] ? live : live.filter((x, i) => !x.done && i < nxI + 5 || (x.done && i === nxI - 1));
-  const row = x => `<div class="rw" style="padding:8px 0;border-top:1px solid #F3EFEA">${editNames ? `<input data-rn="${c.id}|${x.n}" value="${esc(x.t)}" aria-label="Name of lecture ${x.n}" style="min-height:38px;padding:6px 10px">` : `<span style="font-size:14.5px;${x.done ? 'opacity:.5;text-decoration:line-through' : ''}${!x.done && x === live[nxI] ? ';font-weight:800;color:var(--lilT)' : ''}">#${x.n} ${esc(x.t)}${!x.done && x === live[nxI] ? ' <span class="pill" style="background:var(--lilL);color:var(--lilD)">Up next</span>' : ''}</span>`}
+  const up = live.filter(x => !x.done).slice(0, 5), list = showAll[c.id] ? live : live.filter((x, i) => up.includes(x) || (x.done && i === nxI - 1));
+  const tag = x => (x.imp ? '<b style="color:var(--peachD)" aria-label="Must watch">★</b> ' : '') + `${esc(x.t)}` + (x.skim ? ' <span class="pill" style="background:#F3EFEA;color:var(--mute);min-height:0;padding:1px 7px;font-size:11px">2x</span>' : '') + (x.yt ? ' <span class="pill" style="background:#FFF1EC;color:#993C1D;min-height:0;padding:1px 7px;font-size:11px">YouTube</span>' : '');
+  const secStat = s => { const L = live.filter(x => x.sec === s); return `${L.filter(x => x.done).length}/${L.length}`; };
+  let prevSec = null;
+  const head = x => { if (!x.sec || x.sec === prevSec) return ''; prevSec = x.sec; return `<div class="rw" style="padding:12px 0 4px"><span style="font-weight:800;font-size:13px;letter-spacing:.3px;color:var(--lilD);text-transform:uppercase">${esc(x.sec)}</span><span class="s">${secStat(x.sec)}</span></div>`; };
+  const row = x => head(x) + `<div class="rw" style="padding:8px 0;border-top:1px solid #F3EFEA">${editNames ? `<input data-rn="${c.id}|${x.n}" value="${esc(x.t)}" aria-label="Name of lecture ${x.n}" style="min-height:38px;padding:6px 10px">` : `<span style="font-size:14.5px;${x.done ? 'opacity:.5;text-decoration:line-through' : ''}${!x.done && x === live[nxI] ? ';font-weight:800;color:var(--lilT)' : ''}">${x.sec ? '' : '#' + x.n + ' '}${x.sec ? tag(x) : esc(x.t)}${!x.done && x === live[nxI] ? ' <span class="pill" style="background:var(--lilL);color:var(--lilD)">Up next</span>' : ''}</span>`}
     <button class="tick ${x.done ? 'on' : ''}" data-lec="${c.id}|${x.n}" aria-label="${x.done ? 'Untick' : 'Tick'} lecture ${x.n}" style="${x.done ? 'background:var(--mint);border-color:var(--mint)' : 'border-color:var(--lilL)'}">${x.done ? ICON.check : ''}</button></div>`;
   return `<div class="cd"><div class="rw"><p class="t">${esc(c.name)}</p><span class="pill" style="background:var(--lilL);color:var(--lilD)">${done} / ${live.length} · ${pct}%</span></div>
     <div class="bar" style="margin:8px 0"><i style="width:${pct}%;background:var(--lil)"></i></div>
     <div style="display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px" aria-hidden="true">${live.map(x => `<i style="width:10px;height:10px;border-radius:3px;background:${x.done ? 'var(--lil)' : x === live[nxI] ? 'var(--lilD)' : '#F1EFFD'}"></i>`).join('')}</div>
     ${list.map(row).join('')}
+    ${live.some(x => x.sec) ? '<p class="s" style="margin-top:8px">★ must-watch · <b>2x</b> skim it fast · <b>YouTube</b> not in the course, find a short video</p>' : ''}
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="pill" data-all="${c.id}" style="min-height:34px;background:#FFF8F5;color:var(--mute)">${showAll[c.id] ? 'Show less' : `Show all ${live.length}`}</button><button class="pill" data-edit style="min-height:34px;background:#FFF8F5;color:var(--mute)">${editNames ? 'Done renaming' : 'Rename lectures'}</button>${sk.length ? `<button class="pill" data-sk="${c.id}" style="min-height:34px;background:#FFF8F5;color:var(--mute)">${showSkip[c.id] ? 'Hide' : 'Show'} ${sk.length} skipped</button>` : ''}</div>
     ${showSkip[c.id] ? `<p class="s" style="margin-top:8px">Skipped for now, not counted in the percentage.</p>${sk.map(x => `<div class="rw" style="padding:6px 0;border-top:1px solid #F3EFEA"><span class="s">#${x.n} ${esc(x.t)}</span><button class="pill" data-unskip="${c.id}|${x.n}" style="background:var(--lilL);color:var(--lilD);min-height:32px">Watch it</button></div>`).join('')}` : ''}</div>`;
 }
@@ -434,7 +478,7 @@ function renderProgress() {
   const wk = ks.filter(k => peek(k)?.workout).length, weeks = N / 7;
   const W = ks.map(k => ({ k, w: peek(k)?.weight, e: peek(k)?.weightEst })).filter(x => x.w != null);
   const wd = W.length > 1 ? r1(W[W.length - 1].w - W[0].w) : null;
-  const lecs = S.courses.reduce((a, c) => a + c.lectures.filter(x => x.done && x.done !== 'before' && x.done >= from).length, 0);
+  const lecs = S.courses.reduce((a, c) => a + allLecs(c).filter(x => x.done && x.done !== 'before' && x.done >= from).length, 0);
   const tags = { home: 0, swap: 0, cheat: 0, out: 0 }; ks.forEach(k => items(peek(k)).forEach(i => tags[i.tag] = (tags[i.tag] || 0) + 1));
   const tagN = Object.values(tags).reduce((a, b) => a + b, 0);
   const nK = ks.filter(k => totals(k)?.kcal != null).length, nP = ks.filter(k => totals(k)?.p != null).length, nS = ks.filter(k => peek(k)?.steps != null).length;
@@ -717,7 +761,7 @@ function dayPoints(k) {
   add('Weigh-in', 5, d.weight != null && !d.weightEst);
   if (k >= S.settings.studyStart) add(`Study session (${winMin()} min)`, 8, studyWin(peek(k)));
   if (k >= S.settings.studyStart) for (const c of S.courses) add(`${c.name} hour`, 8, (d.study?.[c.id] || 0) >= c.daily);
-  const lec = S.courses.reduce((a, c) => a + c.lectures.filter(x => x.done === k).length, 0); if (lec) it.push([`Lecture${lec > 1 ? 's' : ''} done ×${lec}`, 5 * lec]);
+  const lec = S.courses.reduce((a, c) => a + allLecs(c).filter(x => x.done === k).length, 0); if (lec) it.push([`Lecture${lec > 1 ? 's' : ''} done ×${lec}`, 5 * lec]);
   add('Workout logged', 30, d.workout); add('Move breaks goal', 10, d.move && moved(k) >= moveGoal(k));
   const nt = nightOf(k); add('In bed on time', 10, nt?.bed && bedOnTime(nt.bed)); add('Slept 7 h or more', 5, nt?.sleep != null && nt.sleep >= slGoal());
   if (m.cal && m.prot && m.steps && m.food && (k < S.settings.studyStart || m.study) && (!d.move || moved(k) >= moveGoal(k))) it.push(['Perfect day bonus', 25]);
@@ -929,7 +973,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 19 · 18 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 20 · 18 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
