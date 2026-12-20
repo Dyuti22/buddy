@@ -953,9 +953,9 @@ async function pull() {
     if (error) { setSync("Couldn't sync: " + error.message); return; }
     if (data && data.data && (data.data.savedAt || 0) > (S.savedAt || 0)) { S = data.data; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } render(); setSync('Updated from the cloud'); }
     else await push();
-    // steps sent by the iPhone Shortcut from Apple Health
+    // steps sent by the iPhone Shortcut from Apple Health; only ever raises a day's count, so steps typed in by hand are never overwritten by a lower number
     const hr = await c.from('health').select('date,steps').gte('date', addK(todayK(), -60));
-    if (!hr.error && hr.data) { let ch = 0; for (const r of hr.data) if (r.steps != null && peek(r.date)?.steps !== r.steps) { day(r.date).steps = r.steps; ch++; } if (ch) { save(); render(); } }
+    if (!hr.error && hr.data) { let ch = 0; for (const r of hr.data) if (r.steps != null && r.steps > (peek(r.date)?.steps ?? -1)) { day(r.date).steps = r.steps; ch++; } if (ch) { save(); render(); } }
     // Back Tap sleep taps: evening taps (6 pm–4 am) = phone down, morning taps (4 am–2 pm) = woke up
     const se = await c.from('sleep_events').select('ts').gte('ts', parse(addK(todayK(), -45)).toISOString()).order('ts');
     if (!se.error && se.data && applySleep(se.data.map(r => new Date(r.ts)))) { save(); render(); }
@@ -980,7 +980,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 22 · 18 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 23 · 20 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
