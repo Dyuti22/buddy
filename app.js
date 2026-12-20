@@ -791,19 +791,24 @@ function applyFreezes() { // a missed day right after a streak is covered automa
 }
 function weekReport(ws) {
   const tk = todayK(), days = [...Array(7)].map((_, i) => addK(ws, i)).filter(k => k < tk && k >= S.start), n = days.length || 1; // today is still in progress, so it isn't graded
-  // a goal is graded only on days after you started tracking it
-  const since = (from, f) => { const ds = days.filter(k => k >= from); return ds.length ? ds.filter(f).length / ds.length : null; };
-  const hit = f => days.filter(f).length, wn = days.filter(k => peek(k)?.workout).length, sd = days.filter(k => k >= S.settings.studyStart);
+  // each goal is graded on the days it has data for (missing logs show in the detail and in Logging), and only from when its tracking began
+  const rate = (f, ds = days, unit = 'days') => { const v = ds.map(f).filter(x => x != null); if (!v.length) return null; const ok = v.filter(Boolean).length, miss = ds.length - v.length; return [ok / v.length, `${ok} of ${v.length} ${unit}${miss ? ` · ${miss} not logged` : ''}`]; };
+  const from = d => days.filter(k => k >= d), wn = days.filter(k => peek(k)?.workout).length, sd = days.filter(k => k >= S.settings.studyStart);
+  const meals = days.reduce((a, k) => { const [x, y] = mealsOnPlan(k); return [a[0] + x, a[1] + y]; }, [0, 0]);
+  const wGoal = wkMinFor(ws), wDue = addK(ws, 6) < tk ? wGoal : Math.max(1, Math.round(wGoal * days.length / 7)); // a week in progress is judged on its share of the goal so far
+  const GR = (l, r, tip) => [l, r ? r[0] : null, tip, r ? r[1] : ''];
   const G = [
-    ['Calories', hit(k => metrics(k).cal) / n, 'Plan dinner around what is left, the Food tab shows it'],
-    ['Protein', hit(k => metrics(k).prot) / n, 'Add paneer, eggs, Greek yogurt or a SuperYou scoop'],
-    ['Steps', hit(k => metrics(k).steps) / n, 'A 15-minute walk after lunch adds about 1,500 steps'],
-    ['Home food', mealShare(days), 'Plan one easy home dinner for your busiest day'],
-    ['Study', sd.length ? sd.filter(k => metrics(k).study).length / sd.length : null, 'Same time every day, after dinner: just 25 minutes'],
-    ['Workouts', addK(ws, 6) >= '2026-12-16' ? Math.min(1, wn / wkMinFor(ws)) : null, 'Put Day 1 and Day 2 in your calendar like meetings'],
-    ['Move breaks', since('2026-12-16', k => moved(k) >= moveGoal(k)), 'When the reminder rings, stand up before you tap it away'],
-    ['Bedtime', since('2026-12-15', k => { const b = nightOf(k)?.bed; return b && bedOnTime(b); }), 'Phone on charge outside the bed at 11'],
-    ['Sleep', since('2026-12-15', k => (nightOf(k)?.sleep ?? 0) >= slGoal()), 'Earlier bedtime is the easiest fix']].filter(g => g[1] != null);
+    GR('Logging', rate(k => items(peek(k)).length > 0 || !!peek(k)?.total), 'Log something every day, even a messy day'),
+    GR('Calories', rate(k => metrics(k).cal), 'Plan dinner around what is left, the Food tab shows it'),
+    GR('Protein', rate(k => metrics(k).prot), 'Add paneer, eggs, Greek yogurt or a SuperYou scoop'),
+    GR('Steps', rate(k => metrics(k).steps), 'A 15-minute walk after lunch adds about 1,500 steps'),
+    ['Home food', meals[1] ? meals[0] / meals[1] : null, 'Plan one easy home dinner for your busiest day', `${meals[0]} of ${meals[1]} meals`],
+    GR('Study', rate(k => metrics(k).study, sd), 'Same time every day, after dinner: just 25 minutes'),
+    ['Workouts', addK(ws, 6) >= '2026-12-16' && days.length ? Math.min(1, wn / wDue) : null, 'Put Day 1 and Day 2 in your calendar like meetings', `${wn} of ${wGoal} this week`],
+    GR('Move breaks', rate(k => moved(k) >= moveGoal(k), from('2026-12-16')), 'When the reminder rings, stand up before you tap it away'),
+    GR('Bedtime', rate(k => { const b = nightOf(k)?.bed; return b ? bedOnTime(b) : null; }, from('2026-12-15'), 'nights'), 'Phone on charge outside the bed at 11'),
+    GR('Sleep', rate(k => { const v = nightOf(k)?.sleep; return v == null ? null : v >= slGoal(); }, from('2026-12-15'), 'nights'), 'Earlier bedtime is the easiest fix')]
+    .filter(g => g[1] != null);
   const grade = v => v >= .85 ? 'A' : v >= .7 ? 'B' : v >= .5 ? 'C' : 'D';
   const pts = days.map(k => [k, dayPoints(k).total]), best = pts.reduce((a, b) => b[1] > a[1] ? b : a, [null, -1]);
   const overall = G.reduce((a, g) => a + g[1], 0) / (G.length || 1), focus = [...G].sort((a, b) => a[1] - b[1])[0];
@@ -814,7 +819,7 @@ function reportCard(ws, nav) {
   const R = weekReport(ws), g = R.grade(R.overall), [bg, fg] = GCOL[g];
   return `<div class="cd"><div class="rw"><div><p class="t">Week report</p><p class="s">${fmt(ws, { day: 'numeric', month: 'short' })} – ${fmt(addK(ws, 6), { day: 'numeric', month: 'short' })}${R.done ? '' : ` · first ${R.days.length} day${R.days.length === 1 ? '' : 's'}`}</p></div>
     <div class="rw" style="gap:6px">${nav ? `<button class="ib" data-wr="-7" aria-label="Previous week" style="width:36px;height:36px;background:#FFF8F5">${ICON.chevL}</button>` : ''}<span style="width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;background:${bg};color:${fg}">${g}</span>${nav ? `<button class="ib" data-wr="7" aria-label="Next week" style="width:36px;height:36px;background:#FFF8F5" ${R.done ? '' : 'disabled style="opacity:.35;width:36px;height:36px"'}>${ICON.chevR}</button>` : ''}</div></div>
-    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px">${R.G.map(([l, v]) => { const x = R.grade(v), [b2, f2] = GCOL[x]; return `<div style="background:${b2};border-radius:12px;padding:6px 8px"><p style="margin:0;font-size:12px;font-weight:700;color:${f2}">${l}</p><p style="margin:0;font-size:18px;font-weight:800;color:${f2}">${x} <span style="font-size:12px;font-weight:700">${r0(v * 100)}%</span></p></div>`; }).join('')}</div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px">${R.G.map(([l, v, , dt]) => { const x = R.grade(v), [b2, f2] = GCOL[x]; return `<div style="background:${b2};border-radius:12px;padding:6px 8px"><p style="margin:0;font-size:12px;font-weight:700;color:${f2}">${l}</p><p style="margin:0;font-size:18px;font-weight:800;color:${f2}">${x} <span style="font-size:12px;font-weight:700">${r0(v * 100)}%</span></p>${dt ? `<p style="margin:0;font-size:11px;font-weight:600;color:${f2};opacity:.85">${dt}</p>` : ''}</div>`; }).join('')}</div>
     <p class="s" style="margin-top:10px">${R.pts} points this week${R.best[0] && R.best[1] > 0 ? ` · best day ${fmt(R.best[0], { weekday: 'long' })} (${R.best[1]})` : ''}</p>
     ${R.focus ? `<p style="margin:6px 0 0;font-size:14px"><b>Focus next:</b> ${R.focus[0]}. ${R.focus[2]}.</p>` : ''}</div>`;
 }
@@ -987,7 +992,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 24 · 20 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 25 · 20 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
