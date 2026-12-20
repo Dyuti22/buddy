@@ -58,6 +58,13 @@ const cheatStatus = k => tagStatus(k, 'cheat', cheatAllow);
 // desserts bought with points: each one keeps a dessert that week on plan
 const dessertAllow = ws => S.rewards?.dessertBonus?.[ws] || 0;
 const dessertStatus = k => tagStatus(k, 'dessert', dessertAllow);
+// home food by meal: each logged meal (breakfast, lunch, snacks, dinner, other) is on plan unless it has an outside item or an unplanned cheat or dessert
+function mealsOnPlan(k) {
+  const d = peek(k); if (!d?.meals) return [0, 0]; let ok = 0, n = 0; const cs = cheatStatus(k).ok, ds = dessertStatus(k).ok;
+  for (const its of Object.values(d.meals)) { if (!its?.length) continue; n++; if (its.every(i => i.tag !== 'out' && (i.tag !== 'cheat' || cs.has(i.id)) && (i.tag !== 'dessert' || ds.has(i.id)))) ok++; }
+  return [ok, n];
+}
+const mealShare = ks => { let ok = 0, n = 0; for (const k of ks) { const [a, b] = mealsOnPlan(k); ok += a; n += b; } return n ? ok / n : null; };
 // food compliance: true, false, 'cheat' (planned cheat only), or null (no meals logged)
 function compliance(k) {
   const its = items(peek(k)); if (!its.length) return null;
@@ -511,7 +518,7 @@ function renderProgress() {
   ${bedtimeCard(ks)}
   ${chart('Move breaks', series(k => k <= todayK() && peek(k)?.move ? moved(k) : null), buckets, blab, moveGoal(), 'var(--coral)', 'var(--coralL)', v => v >= moveGoal(), 'goal ' + moveGoal() + ' a day', v => r1(v))}
   ${chart('Study minutes', sm, buckets, blab, sessionMin(), 'var(--lilD)', 'var(--lilL)', v => v >= sessionMin(), 'win from ' + winMin() + ' min', v => r0(v))}
-  <div class="cd"><div class="rw"><p class="t">Where your food came from</p><span class="s">${tagN} items</span></div>
+  <div class="cd"><div class="rw"><p class="t">Where your food came from</p><span class="s">${tagN} items</span></div>${(() => { const ms = ks.filter(k => k <= tk), [ok, n] = ms.reduce((a, k) => { const [x, y] = mealsOnPlan(k); return [a[0] + x, a[1] + y]; }, [0, 0]); return n ? `<p style="margin:6px 0 0;font-size:15px"><b>${r0(ok / n * 100)}%</b> of meals on plan · ${ok} of ${n} meals</p>` : ''; })()}
    ${tagN ? `<div style="display:flex;height:16px;border-radius:9px;overflow:hidden;margin:10px 0 6px">${TAGORDER.filter(t => tags[t]).map(t => `<i style="width:${tags[t] / tagN * 100}%;background:${{ home: 'var(--leaf)', swap: 'var(--mint)', cheat: 'var(--pinkM)', out: 'var(--red)' }[t]}"></i>`).join('')}</div><div>${TAGORDER.map(t => `<span class="pill" style="background:${TAGS[t][1]};color:${TAGS[t][2]};margin:3px 4px 0 0">${TAGS[t][0]} ${tags[t]}</span>`).join('')}</div>` : '<p class="empty">No meals logged in this range.</p>'}</div>
   <div class="cd"><div class="rw"><p class="t">Your year</p><span class="s">Day ${diff(S.start, tk) + 1} of ${S.goalDays}</span></div>${heatmap()}<p class="s" style="margin-top:6px">Darker means more of your goals were hit that day.</p></div>`;
 }
@@ -791,7 +798,7 @@ function weekReport(ws) {
     ['Calories', hit(k => metrics(k).cal) / n, 'Plan dinner around what is left, the Food tab shows it'],
     ['Protein', hit(k => metrics(k).prot) / n, 'Add paneer, eggs, Greek yogurt or a SuperYou scoop'],
     ['Steps', hit(k => metrics(k).steps) / n, 'A 15-minute walk after lunch adds about 1,500 steps'],
-    ['Home food', hit(k => !!metrics(k).food) / n, 'Plan one easy home dinner for your busiest day'],
+    ['Home food', mealShare(days), 'Plan one easy home dinner for your busiest day'],
     ['Study', sd.length ? sd.filter(k => metrics(k).study).length / sd.length : null, 'Same time every day, after dinner: just 25 minutes'],
     ['Workouts', addK(ws, 6) >= '2026-12-16' ? Math.min(1, wn / wkMinFor(ws)) : null, 'Put Day 1 and Day 2 in your calendar like meetings'],
     ['Move breaks', since('2026-12-16', k => moved(k) >= moveGoal(k)), 'When the reminder rings, stand up before you tap it away'],
@@ -860,7 +867,7 @@ function coachData(N = 14) {
     ['Calories', rate(k => metrics(k).cal), `Calories mostly in your ${kLo()}–${kHi()} range`, 'Check the Food tab after lunch and plan dinner around what is left'],
     ['Protein', rate(k => metrics(k).prot), `Protein at ${pMin()} g or more`, 'Put a protein item in every meal: paneer, eggs, dal, curd or a scoop'],
     ['Steps', rate(k => metrics(k).steps), 'Steps goal hit most days', 'A 15-minute walk after lunch adds about 1,500 steps'],
-    ['Home food', rate(k => metrics(k).food === null ? null : !!metrics(k).food), 'Eating home food or planned meals', 'Pick one easy home dinner for your busiest day'],
+    ['Home food', (() => { let ok = 0, n = 0; for (const k of days) { const [a, b] = mealsOnPlan(k); ok += a; n += b; } return n >= 3 ? { r: ok / n, n, hit: ok, unit: 'meals' } : null; })(), 'Eating home food or planned meals', 'Pick one easy home dinner for your busiest day'],
     ['Study', rate(k => metrics(k).study, sd), 'At least one study session most days', 'Same time every day, 25 minutes. On tired days, one short Java video counts'],
     ['Move breaks', rate(k => moved(k) >= moveGoal(k), since('2026-12-16')), 'Standing up for your move breaks', 'When the reminder rings, stand up before you dismiss it'],
     ['Bedtime', rate(k => { const b = nightOf(k)?.bed; return b ? bedOnTime(b) : null; }, since('2026-12-15')), 'In bed on time', 'Phone on charge outside the bed 30 minutes before bedtime'],
@@ -920,8 +927,8 @@ function renderCoach() {
   $('v-coach').innerHTML = `<div class="hd"><div><button class="s" data-back style="font-weight:800;color:var(--peachD)">‹ Back to Today</button><h1>Your coach</h1></div></div>
   ${!c.verdict ? `<div class="cd"><p class="t">Not enough to go on yet</p><p class="s">Log a few days and your review shows up here.</p></div>` : `
   <div class="cd" style="background:${c.verdict[1]}"><p class="s" style="color:${c.verdict[2]}">${fmt(c.days[0], { day: 'numeric', month: 'short' })} – ${fmt(c.days[c.days.length - 1], { day: 'numeric', month: 'short' })}</p><p style="margin:2px 0 0;font-size:26px;font-weight:800;color:${c.verdict[2]};line-height:1.15">${c.verdict[0]}</p><p class="s" style="margin-top:4px;color:${c.verdict[2]}">Goals met on ${pct(c.score)} of tracked days. Around 80% is a great, sustainable pace: 100% isn't the goal.</p></div>
-  <div class="cd"><p class="t" style="color:var(--mintT)">What you're doing right</p>${c.right.length || c.good.length ? c.right.map(g => li(g[2], `${g[1].hit} of ${g[1].n} days`)).join('') + c.good.map(g => li(g)).join('') : '<p class="s">Nothing is above 70% yet. Pick one goal from below and make it your only focus this week.</p>'}</div>
-  <div class="cd"><p class="t" style="color:#993C1D">What's slipping</p>${c.wrong.length ? c.wrong.map(g => li(g[0], `${g[1].hit} of ${g[1].n} days · ${g[3]}.`)).join('') : '<p class="s">Nothing is below 50%. Nice and steady.</p>'}</div>
+  <div class="cd"><p class="t" style="color:var(--mintT)">What you're doing right</p>${c.right.length || c.good.length ? c.right.map(g => li(g[2], `${g[1].hit} of ${g[1].n} ${g[1].unit || 'days'}`)).join('') + c.good.map(g => li(g)).join('') : '<p class="s">Nothing is above 70% yet. Pick one goal from below and make it your only focus this week.</p>'}</div>
+  <div class="cd"><p class="t" style="color:#993C1D">What's slipping</p>${c.wrong.length ? c.wrong.map(g => li(g[0], `${g[1].hit} of ${g[1].n} ${g[1].unit || 'days'} · ${g[3]}.`)).join('') : '<p class="s">Nothing is below 50%. Nice and steady.</p>'}</div>
   <div class="cd" style="background:var(--lilL)"><p class="t" style="color:var(--lilT)">Perfectionism check</p>${c.P.length ? c.P.map(p => li(p[0], `${p[1]} ${p[2]}`, 'var(--lilT)')).join('') : `<p class="s" style="color:var(--lilD)">No all-or-nothing patterns in these ${c.days.length} days. You're keeping going even when a day isn't perfect.</p>`}</div>
   ${c.tries.length ? `<div class="cd"><p class="t">Try this week</p>${c.tries.map((t, i) => `<div class="rw" style="padding:8px 0;border-top:1px solid #F5EAE5;gap:10px;justify-content:flex-start;align-items:flex-start"><b style="width:24px;height:24px;border-radius:12px;background:var(--peachD);color:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:13px">${i + 1}</b><span style="font-size:15px">${esc(t)}</span></div>`).join('')}</div>` : ''}
   <div class="cd"><p class="t">Every goal</p>${c.G.map(g => bar(g[0], g[1])).join('')}</div>`}
@@ -980,7 +987,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 23 · 20 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 24 · 20 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;
