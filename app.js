@@ -36,7 +36,29 @@ const pMin = () => S.settings.proteinMin ?? S.settings.protein;
 const winMin = () => S.settings.studyWinMin ?? 25;
 const studyWin = d => studyMin(d || {}) >= winMin();
 const sessionMin = winMin;
-const studyTarget = () => S.courses.reduce((a, c) => a + (c.daily || 0), 0);
+// ---------- ROUTINE (new plan from 20 Dec 2026) ----------
+const RSTART = () => S.settings.routineStart || '9999-12-31';
+const wd = k => parse(k).getDay();
+const TOPIC = [null, 'dsa', 'java', 'sd', 'dsa', 'java', 'sd']; // Sun off or revision, Mon DSA, Tue Java, Wed System design, Thu DSA, Fri Java, Sat System design
+const topicOf = k => S.courses.find(c => c.id === TOPIC[wd(k)]) || null;
+const eveStudy = k => [1, 3, 5].includes(wd(k)); // evening slot Mon, Wed, Fri
+const officeDay = k => wd(k) >= 1 && wd(k) <= 5;
+const isWkDay = k => (S.settings.wkDays || [4, 0]).includes(wd(k)); // Thursday and Sunday mornings
+const studyPlanMin = k => topicOf(k) ? 30 + (eveStudy(k) ? 25 : 0) : 0;
+const studyTarget = (k = todayK()) => k >= RSTART() ? studyPlanMin(k) : S.courses.reduce((a, c) => a + (c.daily || 0), 0);
+function routineCheck() {
+  const s = S.settings; if (S.blank || s.routine1) return;
+  Object.assign(s, { routine1: 1, routineStart: todayK(), kcal: 1700, kcalMin: 1500, kcalMax: 1800, protein: 80, proteinMin: 80, moveGoal: 6, sleepGoal: 7, sleepBy: '23:30', phoneBy: '23:00', wkMin: 2, wkMax: 2, wkDays: [4, 0], goalW: [69, 74], goalBy: '2027-12', jobBy: '2027-06' });
+  if (stepGoal(todayK()) !== 5000) S.stepGoals.push({ from: todayK(), goal: 5000 });
+  for (const c of S.courses) c.daily = 30;
+  save();
+}
+// a day is a win with three things: food in range with protein, a 25-minute study session (Sunday is optional), and 7 h+ sleep that night. Everything else is extra credit.
+function core(k) {
+  const m = metrics(k), sl = nightOf(k)?.sleep;
+  return { food: m.cal == null || m.prot == null ? null : !!(m.cal && m.prot), study: wd(k) === 0 && !m.study ? 'off' : m.study, sleep: sl == null ? null : sl >= slGoal() };
+}
+function dayWin(k) { const c = core(k), need = [c.food, c.study === 'off' ? true : c.study, c.sleep]; return need.every(v => v === true) ? true : need.some(v => v === false) ? false : null; }
 const studyMin = d => d && d.study ? Object.values(d.study).reduce((a, b) => a + b, 0) : 0;
 const weekStart = k => { const d = parse(k); return addK(k, -((d.getDay() + 6) % 7)); };
 
@@ -79,7 +101,7 @@ function metrics(k) {
     prot: t && t.p != null ? t.p >= pMin() : null,
     steps: d.steps != null ? d.steps >= sg : null, sg,
     food: compliance(k), workout: !!d.workout,
-    study: k >= s.studyStart ? studyWin(d) : null, studyMin: studyMin(d)
+    study: k >= s.studyStart ? (k >= RSTART() && wd(k) === 0 && !studyWin(d) ? null : studyWin(d)) : null, studyMin: studyMin(d)
   };
 }
 function fatScore(k) { // share of the day's known fat-loss checks met
@@ -91,8 +113,8 @@ const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
 const nightMin = t => { const [a, b] = t.split(':').map(Number); return (a < 12 ? a + 24 : a) * 60 + b; };
 // bed, wake and hours are stored on the morning date; nightOf(k) is the night that began on evening k
 // move breaks: a reminder every 30 min from 11:30 to 20:00; a day counts as good from moveGoal ticks
-const MOVE = Array.from({ length: 18 }, (_, i) => { const m = 690 + i * 30; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); });
-const moveGoal = k => { const g = S.settings.moveGoal ?? 12; return k && onPeriod(k) ? Math.ceil(g / 2) : g; };
+const MOVE = ['12:30', '13:30', '14:30', '15:30', '16:30', '17:30']; // hourly, office hours only
+const moveGoal = k => { const g = S.settings.moveGoal ?? 6; if (k && k >= RSTART() && !officeDay(k)) return 0; return k && onPeriod(k) ? Math.ceil(g / 2) : g; };
 const moved = k => (peek(k)?.move || []).length;
 const nightOf = k => peek(addK(k, 1));
 const bedOnTime = b => nightMin(b) <= nightMin(S.settings.sleepBy);
@@ -172,17 +194,34 @@ function todos(k) {
     { id: 'lunch', ic: ICON.bowl, l: 'Log lunch', sub: mealSub(d, 'lunch'), done: mealDone('lunch'), c: 'coral', goFood: 1 },
     { id: 'dinner', ic: ICON.moon, l: 'Log dinner', sub: mealDone('dinner') ? mealSub(d, 'dinner') : (t ? `${Math.max(0, r0(s.kcal - t.kcal))} kcal and ${Math.max(0, r0(s.protein - (t.p || 0)))} g protein left` : 'Tap to log'), done: mealDone('dinner'), c: 'coral', goFood: 1 },
     { id: 'steps', ic: ICON.walk, l: `Walk ${m.sg.toLocaleString('en-IN')} steps`, sub: d.steps != null ? d.steps.toLocaleString('en-IN') + ' so far' : 'Tap to add steps', done: !!m.steps, c: 'mint', input: 'steps' },
-    { id: 'workout', ic: ICON.dumb, l: 'Workout', sub: activeW() ? 'In progress, tap to carry on' : `${wk} of ${wkGoalTxt()} this week` + (wk >= wkMinFor(k) && !d.workout ? ', goal met, optional today' : ', tap to log one'), done: !!d.workout, c: 'mint', toggle: 'workout' }
+    isWkDay(k) || d.workout || activeW()
+      ? { id: 'workout', ic: ICON.dumb, l: 'Workout · 8:00 am, 30–45 min', sub: activeW() ? 'In progress, tap to carry on' : `${wk} of ${wkGoalTxt()} this week` + (wk >= wkMinFor(k) && !d.workout ? ', goal met, optional today' : ', tap to log it'), done: !!d.workout, c: 'mint', toggle: 'workout' }
+      : { id: 'walkam', ic: ICON.walk, l: 'Morning walk · 8:00 am, 10–20 min', sub: 'Extra credit. No workout today', done: !!d.todo?.walkam, c: 'mint', toggle: 'walkam' },
+    { id: 'walkpm', ic: ICON.walk, l: 'Dinner walk · 8:30 pm, 10–15 min', sub: 'Extra credit. About 1,000 steps every 10 minutes', done: !!d.todo?.walkpm, c: 'mint', toggle: 'walkpm' }
   ];
-  for (const c of S.courses) { const mins = d.study?.[c.id] || 0, nx = c.lectures.find(x => !x.done && !x.skipped); list.push({ id: 'study-' + c.id, ic: c.id === 'java' ? ICON.cup : ICON.book, l: `${c.name} · ${c.daily >= 60 ? r1(c.daily / 60) + ' h' : c.daily + ' min'}`, sub: `${nx ? '#' + nx.n + ' ' + nx.t : 'Course done'} · ${mins} of ${c.daily} min`, done: mins >= c.daily, c: 'lil', goStudy: 1 }); }
+  { const tp = topicOf(k), mins = studyMin(d), nx = tp?.lectures.find(x => !x.done && !x.skipped);
+    list.push(tp ? { id: 'study', ic: tp.id === 'java' ? ICON.cup : ICON.book, l: `Study ${tp.name} · 10:00 am`, sub: `5 min recall, 20 min new${nx ? ' (' + nx.t + ')' : ''}, 5 min notes${eveStudy(k) ? ' · again at 9 pm' : ''} · ${mins} of ${winMin()} min`, done: studyWin(d), c: 'lil', goStudy: 1 }
+      : { id: 'study', ic: ICON.book, l: 'Sunday: rest or light revision', sub: mins ? `${mins} min revised, nice` : 'Optional today', done: studyWin(d), c: 'lil', goStudy: 1 }); }
   const [hh, mm] = s.sleepBy.split(':').map(Number), sb = `${(hh % 12) || 12}:${pad(mm)}`;
   const tn = peek(addK(k, 1))?.bed, lastNight = d.bed ? `Last night ${fmt12(d.bed)}${d.wake ? ' – ' + fmt12(d.wake) : ''}${d.sleep != null ? ' · ' + d.sleep + ' h' : ''}` : (d.sleep != null ? d.sleep + ' h sleep last night' : '');
-  const mv = moved(k), mvNext = MOVE.find(t => !(d.move || []).includes(t) && nowMin() <= tMin(t) + 29);
-  list.push({ id: 'move', ic: ICON.walk, l: `Move breaks · ${mv} of ${moveGoal(k)}`, sub: mv >= moveGoal(k) ? 'Goal reached, nice!' : mvNext ? `Next one ${fmt12(mvNext)}` : 'Tap the times you got up', done: mv >= moveGoal(k), c: 'coral', goMove: 1 });
-  list.push({ id: 'sleep', ic: ICON.zzz, l: `Phone down by ${sb}`, sub: tn ? `Down at ${fmt12(tn)}${bedOnTime(tn) ? ', on time!' : ', a bit late'}` : (lastNight || 'Double-tap the back of your phone when you put it down'), done: !!d.todo?.sleep || (!!tn && bedOnTime(tn)), c: 'pink', toggle: 'sleep' });
+  const mv = moved(k), mvNext = MOVE.find(t => !(d.move || []).includes(t) && nowMin() <= tMin(t) + 59);
+  if (moveGoal(k)) list.push({ id: 'move', ic: ICON.walk, l: `Move breaks · ${mv} of ${moveGoal(k)}`, sub: mv >= moveGoal(k) ? 'Goal reached, nice!' : mvNext ? `Next one ${fmt12(mvNext)}` : 'Tap the times you got up', done: mv >= moveGoal(k), c: 'coral', goMove: 1 });
+  list.push({ id: 'sleep', ic: ICON.zzz, l: `Phone down ${fmt12(s.phoneBy || '23:00')}, in bed by ${sb}`, sub: tn ? `Down at ${fmt12(tn)}${bedOnTime(tn) ? ', on time!' : ', a bit late'}` : (lastNight || 'Double-tap the back of your phone when you put it down'), done: !!d.todo?.sleep || (!!tn && bedOnTime(tn)), c: 'pink', toggle: 'sleep' });
   for (const x of (d.todos || [])) list.push({ id: 'c-' + x.id, ic: ICON.star, l: x.t, sub: 'Your to-do', done: !!x.done, c: 'peach', custom: x.id });
   for (const x of list) if (!x.custom && x.toggle !== 'workout' && d.todo && typeof d.todo[x.id] === 'boolean') { x.auto = x.done; x.done = d.todo[x.id]; }
   return list;
+}
+function anchors(k) {
+  const w = wd(k), off = !officeDay(k), tp = topicOf(k);
+  return [[w === 4 ? '07:15' : '07:30', 'Wake up'], ['08:00', isWkDay(k) ? 'Workout, 30–45 min' : 'Morning walk, 10–20 min'], ['08:30', 'Cook breakfast and lunch'],
+    ['10:00', tp ? `Study ${tp.name}: recall, new, notes` : 'Rest or light revision'], ...(off ? [] : [['11:30', 'Leave for office'], ['12:00', 'Office, move break every hour'], ['18:30', 'WFH meetings']]),
+    ['20:00', 'Dinner'], ['20:30', 'Dinner walk, 10–15 min'], ...(eveStudy(k) && tp ? [['21:00', `Study ${tp.name}, 25 min`]] : []), ['22:30', 'Prep for tomorrow'], ['23:00', 'Phone down'], ['23:30', 'In bed']];
+}
+let showDay = false;
+function routineCard(k) {
+  const A = anchors(k), nm = nowMin(), cur = A.reduce((a, x, i) => tMin(x[0]) <= nm ? i : a, -1), from = showDay ? 0 : Math.max(0, cur), L = showDay ? A : A.slice(from, from + 4);
+  return `<div class="cd"><div class="rw"><p class="t">Today's routine</p><button class="s" data-rt style="font-weight:800;color:var(--peachD)">${showDay ? 'Show less' : 'Full day'}</button></div>
+   ${L.map(x => { const i = A.indexOf(x), now = i === cur, past = i < cur; return `<div class="rw" style="justify-content:flex-start;gap:12px;padding:6px 0;border-top:1px solid #F3EFEA;${past ? 'opacity:.5' : ''}"><span style="width:64px;font-weight:800;font-size:13px;color:${now ? 'var(--peachD)' : 'var(--mute)'}">${fmt12(x[0])}</span><span style="font-size:15px;${now ? 'font-weight:800' : ''}">${esc(x[1])}</span>${now ? '<span class="pill" style="margin-left:auto;background:#FFF1EC;color:#993C1D;min-height:0;padding:1px 8px;font-size:11px">now</span>' : ''}</div>`; }).join('')}</div>`;
 }
 function mealSub(d, m) { const its = d.meals?.[m] || []; if (!its.length) return 'Tap to log'; const k = its.reduce((a, i) => a + (i.kcal || 0), 0), p = its.reduce((a, i) => a + (i.p || 0), 0); return its.map(i => i.n).slice(0, 3).join(', ') + (k ? ` · ${r0(k)} kcal · ${r1(p)} g` : ''); }
 const COL = { coral: ['var(--coralL)', '#993C1D'], mint: ['var(--mintL)', 'var(--mintD)'], lil: ['var(--lilL)', 'var(--lilD)'], pink: ['var(--pinkL)', '#993556'], peach: ['#FFF1EC', '#993C1D'] };
@@ -190,8 +229,8 @@ const COL = { coral: ['var(--coralL)', '#993C1D'], mint: ['var(--mintL)', 'var(-
 function renderToday() {
   { const k = todayK(), d = peek(k) || {}, have = d.move || [], nm = nowMin(), n = have.length;
     $('t-mvc').textContent = `${n} / ${moveGoal(k)}`;
-    $('t-mv').innerHTML = MOVE.map(t => { const y = have.includes(t), now = !y && nm >= tMin(t) && nm < tMin(t) + 30, fut = nm < tMin(t) - 5; return `<button data-mv="${t}" class="${y ? 'y' : ''} ${now ? 'now' : ''}" ${fut ? 'disabled' : ''} aria-label="${fmt12(t)} move break ${y ? 'done' : 'not done'}">${fmt12(t).replace(/ (am|pm)$/, '')}</button>`; }).join('');
-    $('t-mvs').textContent = n >= moveGoal(k) ? `Goal hit: ${n} breaks today. Your body thanks you!` : `Tap a time when you stand up and move. ${Math.max(0, moveGoal(k) - n)} to go today.`; }
+    $('t-mv').innerHTML = MOVE.map(t => { const y = have.includes(t), now = !y && nm >= tMin(t) && nm < tMin(t) + 60, fut = nm < tMin(t) - 5; return `<button data-mv="${t}" class="${y ? 'y' : ''} ${now ? 'now' : ''}" ${fut ? 'disabled' : ''} aria-label="${fmt12(t)} move break ${y ? 'done' : 'not done'}">${fmt12(t).replace(/ (am|pm)$/, '')}</button>`; }).join('');
+    $('t-mvs').textContent = !moveGoal(k) ? 'No office today, so no move breaks to track. Enjoy the day!' : n >= moveGoal(k) ? `Goal hit: ${n} breaks today. Your body thanks you!` : `Tap a time when you stand up and move. ${Math.max(0, moveGoal(k) - n)} to go today.`; }
   $('t-welcome').innerHTML = S.blank ? `<div class="cd" style="background:var(--lilL)"><p class="t" style="color:var(--lilT)">Welcome! Load your data</p><p class="s" style="margin:4px 0 10px">Choose your private "My starting data" file, or a backup, to bring in your days, courses and cycles.</p><label class="btn" style="display:inline-flex;align-items:center;background:var(--lilD)">Choose file<input type="file" accept=".json,application/json" data-restore style="display:none"></label></div>` : '';
   const k = todayK(), s = S.settings, n = diff(S.start, k) + 1, m = metrics(k), t = m.t, d = peek(k) || {};
   $('t-date').textContent = fmt(k, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -199,29 +238,32 @@ function renderToday() {
   const first = Object.keys(S.days).filter(x => S.days[x].weight != null && !S.days[x].weightEst).sort();
   const w0 = first.length ? S.days[first[0]].weight : null, wl = first.length ? S.days[first[first.length - 1]].weight : null;
   $('t-daysub').textContent = `of ${S.goalDays} · since ${fmt(S.start, { day: 'numeric', month: 'short' })}` + (w0 != null && wl != null ? ` · ${wl - w0 <= 0 ? '−' : '+'}${Math.abs(r1(wl - w0))} kg so far` : '');
-  applyFreezes(); const st = streak(), fz = S.rewards?.freezes || 0; $('t-streak').textContent = (st > 1 ? `${st}-day logging streak. Keep it going!` : 'Log something today to start a streak') + (fz ? ` · ${fz} freeze${fz > 1 ? 's' : ''} saved` : '');
+  applyFreezes(); { const wsk = weekStart(k), wins = [...Array(7)].map((_, i) => addK(wsk, i)).filter(x => x <= k && dayWin(x) === true).length; $('t-streak').textContent = wins ? `${wins} day win${wins > 1 ? 's' : ''} this week. Every one counts.` : 'Food, study and sleep make today a win.'; }
   renderGameCards();
+  $('t-routine').innerHTML = S.blank ? '' : routineCard(k);
   $('t-dayring').innerHTML = ring(n / S.goalDays, 'var(--peachD)', '#fff', String(n), 78, '/ ' + S.goalDays);
   const kc = t ? t.kcal : 0, pr = t ? t.p || 0 : 0;
   $('t-rings').innerHTML = [[kc / s.kcal, 'var(--coral)', 'var(--coralL)', r0(kc).toLocaleString('en-IN'), 'Calories', 'of ' + s.kcal.toLocaleString('en-IN')], [pr / s.protein, 'var(--lil)', 'var(--lilL)', r0(pr) + ' g', 'Protein', 'of ' + s.protein + ' g'], [(d.steps || 0) / m.sg, 'var(--mint)', 'var(--mintL)', d.steps != null ? (d.steps >= 1000 ? r1(d.steps / 1000) + 'k' : String(d.steps)) : '0', 'Steps', 'of ' + m.sg.toLocaleString('en-IN')]]
     .map(([p, c, b, v, l, o]) => `<div>${ring(p, c, b, v, 76)}<p style="margin:0;font-size:14px;font-weight:800">${l}</p><p class="s">${o}</p></div>`).join('');
   const ws = weekStart(k), wn = workoutsWeek(k);
   $('t-wkc').textContent = `${wn} / ${wkGoalTxt()}`;
-  $('t-wk').innerHTML = 'MTWTFSS'.split('').map((l, i) => { const kk = addK(ws, i), y = !!peek(kk)?.workout; return `<button data-wk="${kk}" class="${y ? 'y' : ''} ${kk === k ? 'tdy' : ''}" ${kk > k ? 'disabled style="opacity:.55"' : ''} aria-label="${fmt(kk)} workout ${y ? 'done' : 'not done'}"><span>${y ? ICON.check : ICON.dumb}</span>${l}</button>`; }).join('');
+  $('t-wk').innerHTML = 'MTWTFSS'.split('').map((l, i) => { const kk = addK(ws, i), y = !!peek(kk)?.workout; return `<button data-wk="${kk}" class="${y ? 'y' : ''} ${kk === k ? 'tdy' : ''} ${isWkDay(kk) ? 'pl' : ''}" ${kk > k ? 'disabled style="opacity:.55"' : ''} aria-label="${fmt(kk)} workout ${y ? 'done' : 'not done'}"><span>${y ? ICON.check : ICON.dumb}</span>${l}</button>`; }).join('');
   const tot = studyMin(d), tgt = studyTarget();
-  $('t-stc').textContent = `${r1(tot / 60)} / ${r1(tgt / 60)} h`;
-  $('t-st').innerHTML = S.courses.map(c => { const mins = d.study?.[c.id] || 0, nx = c.lectures.find(x => !x.done && !x.skipped); return `<div style="margin-top:8px"><div class="rw"><span style="font-weight:800;font-size:14px;color:var(--lilT)">${esc(c.name)}</span><span class="s">${mins} / ${c.daily} min</span></div><div class="bar" style="background:#fff;margin-top:4px"><i style="width:${Math.min(100, mins / c.daily * 100)}%;background:var(--lil)"></i></div><p class="s" style="margin-top:3px">Up next: ${nx ? '#' + nx.n + ' ' + esc(nx.t) : 'all done'}</p></div>`; }).join('');
+  $('t-stc').textContent = tgt ? `${tot} / ${tgt} min` : `${tot} min · day off`;
+  $('t-st').innerHTML = (topicOf(k) ? `<p class="s" style="margin-top:4px;color:var(--lilT);font-weight:800">Today: ${esc(topicOf(k).name)} · 10:00–10:30${eveStudy(k) ? ' and 9:00–9:25 pm' : ''}</p>` : '<p class="s" style="margin-top:4px;color:var(--lilT);font-weight:800">Sunday: rest or light revision</p>') + [...S.courses].sort((a, b) => (b === topicOf(k)) - (a === topicOf(k))).map(c => { const mins = d.study?.[c.id] || 0, nx = c.lectures.find(x => !x.done && !x.skipped); return `<div style="margin-top:8px"><div class="rw"><span style="font-weight:800;font-size:14px;color:var(--lilT)">${esc(c.name)}</span><span class="s">${mins} / ${c.daily} min</span></div><div class="bar" style="background:#fff;margin-top:4px"><i style="width:${Math.min(100, mins / c.daily * 100)}%;background:var(--lil)"></i></div><p class="s" style="margin-top:3px">Up next: ${nx ? '#' + nx.n + ' ' + esc(nx.t) : 'all done'}</p></div>`; }).join('');
   // little wins
   const days = [...Array(7)].map((_, i) => addK(k, i - 6));
-  const rows = [['Calories', x => metrics(x).cal], ['Protein', x => metrics(x).prot], ['Steps', x => metrics(x).steps], ['Home food', x => metrics(x).food], ['Workout', x => peek(x)?.workout ? true : (x === k || x < S.settings.studyStart ? null : (hasLog(x) ? false : null))], ['Study', x => metrics(x).study], ['Sleep', x => { const v = nightOf(x)?.sleep; return v == null ? null : v >= slGoal(); }], ['Moved', x => moved(x) >= moveGoal(x) ? true : (x === todayK() || !peek(x)?.move ? null : false)], ['Bedtime', x => { const b = peek(addK(x, 1))?.bed; return b ? bedOnTime(b) : null; }]];
+  const XC = new Set(['Steps', 'Home food', 'Workout', 'Moved']);
+  const rows = [['Day win', x => dayWin(x) === true ? 'win' : null], ['Calories', x => metrics(x).cal], ['Protein', x => metrics(x).prot], ['Steps', x => metrics(x).steps], ['Home food', x => metrics(x).food], ['Workout', x => peek(x)?.workout ? true : (x === k || x < S.settings.studyStart ? null : (hasLog(x) ? false : null))], ['Study', x => metrics(x).study], ['Sleep', x => { const v = nightOf(x)?.sleep; return v == null ? null : v >= slGoal(); }], ['Moved', x => !moveGoal(x) ? null : moved(x) >= moveGoal(x) ? true : (x === todayK() || !peek(x)?.move ? null : false)], ['Bedtime', x => { const b = peek(addK(x, 1))?.bed; return b ? bedOnTime(b) : null; }]];
   let g = '<span></span>' + days.map(x => `<span class="h" style="${x === k ? 'font-weight:800;color:var(--ink)' : ''}">${fmt(x, { weekday: 'narrow' })}</span>`).join('');
-  for (const [l, f] of rows) g += `<b>${l}</b>` + days.map(x => { const v = f(x); const c = v === 'cheat' ? 'h' : v === true ? 'y' : (x === k ? 'q' : v === false ? 'n' : 'x'); return `<span class="ck ${c}">${c === 'y' ? ICON.check : c === 'h' ? ICON.heart : c === 'x' ? '·' : ''}</span>`; }).join('');
+  for (const [l, f] of rows) g += `<b>${l}</b>` + days.map(x => { let v = f(x); if (v === false && XC.has(l)) v = 'skip'; const c = v === 'win' ? 'w' : v === 'cheat' ? 'h' : v === true ? 'y' : (x === k ? 'q' : v === false ? 'n' : v === 'skip' ? 'x' : 'x'); return `<span class="ck ${c}">${c === 'w' ? '★' : c === 'y' ? ICON.check : c === 'h' ? ICON.heart : c === 'x' && v !== 'skip' ? '·' : ''}</span>`; }).join('');
   $('t-wins').innerHTML = g;
   // to-do
   const L = todos(k), dn = L.filter(x => x.done).length;
   $('t-tdc').textContent = `${dn} of ${L.length}`; $('t-tdb').style.width = (dn / L.length * 100) + '%';
   $('t-todo').innerHTML = L.map(x => { const [bg, fg] = COL[x.c]; return `<div><div class="td ${x.done ? 'done' : ''}"><button data-todo="${x.id}" style="flex:1;display:flex;gap:10px;align-items:center;text-align:left;min-height:44px"><span class="bx" style="background:${bg};color:${fg}">${x.ic}</span><span style="flex:1"><span class="tl" style="display:block;font-size:15px;font-weight:800">${esc(x.l)}</span><span class="s" style="display:block">${esc(x.sub)}</span></span></button><button class="tick ${x.done ? 'on' : ''}" data-tick="${x.id}" aria-label="${x.done ? 'Untick' : 'Tick'} ${esc(x.l)}" style="width:36px;height:36px">${x.done ? ICON.check : ''}</button></div>${openInput === x.id ? `<form class="inl" data-inl="${x.input}"><input id="inl-v" inputmode="decimal" placeholder="${x.input === 'weight' ? 'Weight in kg' : 'Steps today'}" value="${d[x.input] ?? ''}"><button class="btn sm">Save</button></form>` : ''}</div>`; }).join('');
 }
+$('t-routine').onclick = e => { if (e.target.closest('[data-rt]')) { showDay = !showDay; renderToday(); } };
 $('t-mv').onclick = e => { const b = e.target.closest('[data-mv]'); if (!b || b.disabled) return; const d = day(todayK()), t = b.dataset.mv; d.move ||= []; const i = d.move.indexOf(t); if (i < 0) { d.move.push(t); d.move.sort(); } else d.move.splice(i, 1); save(); render(); if (i < 0) toast(`Moved at ${fmt12(t)}. Keep it up!`, () => { d.move.splice(d.move.indexOf(t), 1); }); };
 $('t-wk').onclick = e => { if (e.target.closest('[data-wk]')) go('workout'); };
 $('t-todo').onclick = e => {
@@ -240,7 +282,7 @@ $('t-todo').onclick = e => {
   if (x.goStudy) { go('study'); return; }
   if (x.goMove) { $('t-mv').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   if (x.toggle === 'workout') return go('workout');
-  else if (x.toggle === 'sleep') { d.todo ||= {}; d.todo.sleep = !x.done; }
+  else if (x.toggle) { d.todo ||= {}; d.todo[x.toggle] = !x.done; }
   else if (x.custom) { const c = d.todos.find(t => t.id === x.custom); if (c) c.done = !c.done; }
   save(); render();
 };
@@ -250,7 +292,7 @@ $('t-addtodo').onsubmit = e => { e.preventDefault(); const v = $('t-newtodo').va
 // ---------- placeholders filled in below ----------
 let foodDate = todayK(), addMeal = null;
 const R = { today: renderToday };
-function render() { if (typeof wkPlanCheck === 'function') wkPlanCheck(); if (typeof javaPlanCheck === 'function') javaPlanCheck(); if (typeof dsaCheck === 'function') dsaCheck(); (R[tab] || (() => { }))(); }
+function render() { if (typeof wkPlanCheck === 'function') wkPlanCheck(); if (typeof javaPlanCheck === 'function') javaPlanCheck(); if (typeof dsaCheck === 'function') dsaCheck(); if (typeof routineCheck === 'function') routineCheck(); (R[tab] || (() => { }))(); }
 
 // ---------- FOOD ----------
 const GPT_PROMPT = `From now on, whenever I tell you what I ate, reply with one line per food item in exactly this format and nothing else:
@@ -384,8 +426,9 @@ function stopTimer() { const T = S.timer; if (!T) return 0; const m = Math.round
 function renderStudy() {
   const k = todayK(), d = peek(k) || {}, tgt = studyTarget(), tot = studyMin(d), T = S.timer;
   const el = T ? Math.floor((Date.now() - T.since) / 1000) : 0;
-  $('v-study').innerHTML = `<div class="hd"><div><p class="s">Job switch</p><h1>Study</h1></div></div>
-  <div class="cd" style="background:var(--lilL)"><div class="rw" style="align-items:center">${ring(tot / tgt, 'var(--lilD)', '#fff', r1(tot / 60) + ' h', 92, 'of ' + r1(tgt / 60) + ' h')}
+  $('v-study').innerHTML = `<div class="hd"><div><p class="s">Job switch${S.settings.jobBy ? ' · goal Jun 2027' : ''}</p><h1>Study</h1></div></div>
+  ${k >= RSTART() ? `<div class="cd" style="background:#FFF1EC"><p class="t" style="color:#993C1D">${topicOf(k) ? `Today: ${esc(topicOf(k).name)}` : 'Sunday: rest or light revision'}</p><p class="s" style="color:#993C1D;margin-top:2px">${topicOf(k) ? `10:00–10:30: 5 min recalling your last topic from memory, 20 min new, 5 min notes.${eveStudy(k) ? ' Evening 9:00–9:25, same topic.' : ''}` : 'No new topic today. Revise if you feel like it.'} 25 minutes is a win.</p><p class="s" style="margin-top:6px">Mon DSA · Tue Java · Wed System design · Thu DSA · Fri Java · Sat System design · Sun off</p></div>` : ''}
+  <div class="cd" style="background:var(--lilL)"><div class="rw" style="align-items:center">${ring(tgt ? tot / tgt : (tot ? 1 : 0), 'var(--lilD)', '#fff', tot + ' min', 92, tgt ? 'of ' + tgt + ' min' : 'day off')}
    <div style="flex:1">${S.courses.map(c => { const mins = d.study?.[c.id] || 0, on = T && T.c === c.id; return `<div style="margin:4px 0 10px"><div class="rw"><span style="font-weight:800;color:var(--lilT)">${esc(c.name)}</span><span class="s">${mins}/${c.daily} min</span></div>
      <div class="rw" style="margin-top:4px;justify-content:flex-start;flex-wrap:wrap;gap:6px"><button class="pill" data-tm="${c.id}" style="min-height:34px;padding:0 12px;${on ? 'background:var(--lilD);color:#fff' : 'background:#fff;color:var(--lilD)'}">${on ? ICON.pause + ' <span id="tm-el">' + Math.floor(el / 60) + ':' + pad(el % 60) + '</span>' : ICON.play + ' Start'}</button><button class="pill" data-am="${c.id}|15" style="min-height:34px;background:#fff;color:var(--lilD)">+15</button><button class="pill" data-am="${c.id}|30" style="min-height:34px;background:#fff;color:var(--lilD)">+30</button><button class="pill" data-am="${c.id}|-15" style="min-height:34px;background:#fff;color:var(--mute)">−15</button></div></div>`; }).join('')}</div></div>
    <p class="s" style="color:var(--lilD);margin-top:2px">${tot >= tgt ? 'Every session done today. Amazing!' : studyWin(d) ? `Today counts as a win! Anything more is a bonus` : `${Math.max(0, winMin() - tot)} minutes to make today a win. Start small, momentum first`}</p></div>
@@ -501,7 +544,7 @@ function renderProgress() {
   $('v-progress').innerHTML = `<div class="hd"><div><p class="s">${fmt(from, { day: 'numeric', month: 'short' })} – today</p><h1>Progress</h1></div></div>
   <div style="display:flex;gap:6px;overflow-x:auto;margin:0 -2px 10px;padding:0 2px;scrollbar-width:none">${RANGES.map((r, i) => `<button class="chip ${i === rng ? 'on' : ''}" data-rng="${i}" style="flex:none;margin:0">${r[0]}</button>`).join('')}</div>
   ${(() => { const have = diff(S.start, tk) + 1; return N > have ? `<p class="s" style="margin:-4px 4px 10px">Your journey is ${have} days old, so ${lab.toLowerCase()} shows all of it for now. Longer ranges fill in as you go.</p>` : ''; })()}
-  <div class="cd"><div class="rw"><p class="t">Weight</p><span class="s">pink: period days</span></div>${weightChart(ks, W)}</div>
+  <div class="cd"><div class="rw"><p class="t">Weight</p><span class="s">pink: period days</span></div>${s.goalW ? `<p class="s" style="margin-top:2px">Goal ${s.goalW[0]}–${s.goalW[1]} kg by Dec 2027${W.length ? ` · ${r1(Math.max(0, W[W.length - 1].w - s.goalW[1]))} kg to go` : ''}</p>` : ''}${weightChart(ks, W)}</div>
   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px">
    ${tile('Fat loss consistency', fat == null ? '–' : r0(fat * 100) + '%', fatN ? `across ${fatN} logged days` : 'nothing logged yet', 'var(--coralL)', '#993C1D')}
    ${tile('Job switch consistency', job == null ? '–' : r0(job * 100) + '%', sks.length ? `study win ${sMet} of ${sks.length} days` : 'starts today', 'var(--lilL)', 'var(--lilD)')}
@@ -587,7 +630,7 @@ function weightChart(ks, W) {
    <div class="weight-plot"><svg viewBox="0 0 300 164" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible" aria-label="Weight trend">${shade}<path d="${area}" fill="var(--peach)" opacity=".55"/><path d="${d}" fill="none" stroke="var(--peachD)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>${points}</div></div>
    <div class="rw" style="margin-top:2px"><span class="s">${fmt(first.k, { day: 'numeric', month: 'short' })} · ${first.w} kg</span><span class="s">${fmt(last.k, { day: 'numeric', month: 'short' })}</span></div>`;
 }
-function dayScore(k) { const f = fatScore(k), m = metrics(k), parts = [f, m.study == null ? null : m.study ? 1 : 0, peek(k)?.workout ? 1 : null].filter(v => v != null); return parts.length ? avg(parts) : null; }
+function dayScore(k) { const c = core(k), parts = [c.food, c.study === 'off' ? null : c.study, c.sleep].filter(v => v != null).map(v => v ? 1 : 0); return parts.length ? avg(parts) : null; }
 const scoreCol = v => v == null ? '#F1E6E1' : v >= .85 ? '#D85A30' : v >= .6 ? '#EE8A63' : v >= .35 ? '#F5B49A' : '#FBD9CC';
 function heatmap() {
   const tk = todayK(), s0 = parse(S.start), off = (s0.getDay() + 6) % 7, cells = [];
@@ -666,8 +709,8 @@ const EXP = {
 const SWAP = { squat: ['Goblet squat', 'Heel-elevated goblet squat', 'Pause goblet squat', 'DB front squat'], bend: ['DB hip thrust', 'DB Romanian deadlift', 'Single-leg hip thrust', 'Single-leg DB RDL'], leg: ['Split squat', 'DB step-up', 'Reverse lunge', 'DB Bulgarian split squat'], push: ['Push-up on a counter', 'Incline push-up', 'DB floor press', 'Seated DB shoulder press', 'Push-up'], pull: ['1-arm DB row', 'DB bent-over row', 'DB pullover', 'Slow-lower DB row'], core: ['Dead bug', 'Reverse crunch', 'DB weighted crunch', 'DB suitcase carry', 'Plank'] };
 const TIMED = new Set(['Plank', 'DB suitcase carry']), BODYW = new Set(['Push-up on a counter', 'Incline push-up', 'Push-up', 'Dead bug', 'Reverse crunch', 'Plank']);
 const PLANS = [
-  { id: 'A', name: 'Day 1', day: 'Mon', ex: [['Goblet squat', 'squat'], ['DB hip thrust', 'bend'], ['Split squat', 'leg'], ['Push-up on a counter', 'push'], ['1-arm DB row', 'pull'], ['Dead bug', 'core']] },
-  { id: 'B', name: 'Day 2', day: 'Thu', ex: [['Heel-elevated goblet squat', 'squat'], ['DB Romanian deadlift', 'bend'], ['Reverse lunge', 'leg'], ['Seated DB shoulder press', 'push'], ['DB pullover', 'pull'], ['Plank', 'core']] }];
+  { id: 'A', name: 'Day 1', day: 'Thu', ex: [['Goblet squat', 'squat'], ['DB hip thrust', 'bend'], ['Split squat', 'leg'], ['Push-up on a counter', 'push'], ['1-arm DB row', 'pull'], ['Dead bug', 'core']] },
+  { id: 'B', name: 'Day 2', day: 'Sun', ex: [['Heel-elevated goblet squat', 'squat'], ['DB Romanian deadlift', 'bend'], ['Reverse lunge', 'leg'], ['Seated DB shoulder press', 'push'], ['DB pullover', 'pull'], ['Plank', 'core']] }];
 const wkGoalTxt = (k = todayK()) => { const lo = wkMinFor(k), hi = Math.max(lo, S.settings.wkMax - (lo < S.settings.wkMin ? 1 : 0)); return lo === hi ? String(lo) : `${lo}–${hi}`; };
 function wkPlanCheck() { if (!S.settings.wkPlan1) { S.settings.wkMin = 2; S.settings.wkMax = 2; S.settings.wkPlan1 = 1; } }
 function activeW() { const a = S.activeW; if (!a) return null; const s = (peek(a.k)?.wlog || []).find(x => x.id === a.id); return s && !s.end ? { k: a.k, s } : null; }
@@ -686,7 +729,7 @@ function renderWorkout() {
   const dots = 'MTWTFSS'.split('').map((l, i) => { const kk = addK(ws, i), y = !!peek(kk)?.workout; return `<div style="text-align:center"><span style="width:34px;height:34px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;${y ? 'background:var(--mint);color:#fff' : 'background:#fff;color:#9FE1CB'};${kk === tk ? 'box-shadow:inset 0 0 0 2px var(--mintD)' : ''}">${y ? ICON.check : ICON.dumb}</span><span class="s" style="font-size:12px;font-weight:700;color:var(--mintT)">${l}</span></div>`; }).join('');
   let h = `<div class="hd"><div><button class="s" data-back style="font-weight:800;color:var(--peachD)">‹ Back to Today</button><h1>Workouts</h1></div></div>
   <div class="cd" style="background:var(--mintL)"><div class="rw"><p class="t" style="color:var(--mintT)">This week</p><span class="pill" style="background:#fff;color:var(--mintD)">${wn} / ${wkGoalTxt()}</span></div><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin-top:8px">${dots}</div>
-   <p class="s" style="margin-top:6px;color:var(--mintD)">${wn >= wkMinFor(tk) ? 'Weekly goal done. Strong week!' : `${wkMinFor(tk) - wn} to go. Home plan: Day 1 on Monday, Day 2 on Thursday.`}</p></div>`;
+   <p class="s" style="margin-top:6px;color:var(--mintD)">${wn >= wkMinFor(tk) ? 'Weekly goal done. Strong week!' : `${wkMinFor(tk) - wn} to go. Home plan: Day 1 on Thursday, Day 2 on Sunday, 8 am.`}</p></div>`;
   if (A) {
     const S2 = A.s, el = Math.floor((Date.now() - S2.start) / 1000);
     h += `<div class="cd" style="background:var(--peach)"><div class="rw"><div><p class="s" style="color:#993C1D">In progress</p><p class="t" style="font-size:20px;color:var(--peachT)">${esc(S2.name)} · full body</p></div><span style="font-size:26px;font-weight:800;color:var(--peachT)" id="w-el">${Math.floor(el / 60)}:${pad(el % 60)}</span></div>
@@ -701,7 +744,7 @@ function renderWorkout() {
     h += `<div class="cd"><p class="s">${setsDone(S2)} sets ticked so far</p><div class="rw" style="margin-top:8px;gap:8px"><button class="btn" data-wfinish style="flex:1;background:var(--mintD)">Finish workout</button><button class="btn sec" data-wcancel>Discard</button></div></div>`;
   } else {
     const nx = nextPlan();
-    h += PLANS.map(p => `<div class="cd"><div class="rw"><div><p class="t" style="font-size:18px">${p.name} · full body</p><p class="s">Usually ${p.day === 'Mon' ? 'Monday' : 'Thursday'} · about 45 min</p></div>${p.id === nx ? '<span class="pill" style="background:var(--peach);color:var(--peachT)">Up next</span>' : ''}</div>
+    h += PLANS.map(p => `<div class="cd"><div class="rw"><div><p class="t" style="font-size:18px">${p.name} · full body</p><p class="s">Usually ${p.day === 'Thu' ? 'Thursday' : 'Sunday'} morning · 30–45 min</p></div>${p.id === nx ? '<span class="pill" style="background:var(--peach);color:var(--peachT)">Up next</span>' : ''}</div>
       ${p.ex.map(([n], i) => `<div class="rw" style="padding:7px 0;border-top:1px solid #F5EAE5"><span style="font-weight:700">${i + 1}. ${esc(n)}</span><span class="s" style="font-size:12px;text-align:right">${(EXP[n] || []).slice(0, 2).join(', ')}</span></div>`).join('')}
       <button class="btn" data-wstart="${p.id}" style="width:100%;margin-top:8px;${p.id === nx ? '' : 'background:#fff;color:var(--peachD);border:1.5px solid var(--peach)'}">Start ${p.name}</button></div>`).join('');
   }
@@ -776,9 +819,10 @@ function dayPoints(k) {
   if (k >= S.settings.studyStart) add(`Study session (${winMin()} min)`, 8, studyWin(peek(k)));
   if (k >= S.settings.studyStart) for (const c of S.courses) add(`${c.name} hour`, 8, (d.study?.[c.id] || 0) >= c.daily);
   const lec = S.courses.reduce((a, c) => a + allLecs(c).filter(x => x.done === k).length, 0); if (lec) it.push([`Lecture${lec > 1 ? 's' : ''} done ×${lec}`, 5 * lec]);
-  add('Workout logged', 30, d.workout); add('Move breaks goal', 10, d.move && moved(k) >= moveGoal(k));
+  add('Workout logged', 30, d.workout); add('Move breaks goal', 10, d.move && moveGoal(k) > 0 && moved(k) >= moveGoal(k));
   const nt = nightOf(k); add('In bed on time', 10, nt?.bed && bedOnTime(nt.bed)); add('Slept 7 h or more', 5, nt?.sleep != null && nt.sleep >= slGoal());
-  if (m.cal && m.prot && m.steps && m.food && (k < S.settings.studyStart || m.study) && (!d.move || moved(k) >= moveGoal(k))) it.push(['Perfect day bonus', 25]);
+  if (k >= RSTART()) { add('Morning walk', 5, d.todo?.walkam); add('Dinner walk', 5, d.todo?.walkpm); add('Day win bonus', 25, dayWin(k) === true); }
+  else if (m.cal && m.prot && m.steps && m.food && (k < S.settings.studyStart || m.study) && (!d.move || moved(k) >= moveGoal(k))) it.push(['Perfect day bonus', 25]);
   return { total: it.reduce((a, x) => a + x[1], 0), items: it };
 }
 function pointsAll() { let earned = 0; for (let k = S.start; k <= todayK(); k = addK(k, 1)) earned += dayPoints(k).total; const spent = (S.rewards?.spent || []).reduce((a, x) => a + x.cost, 0); return { earned, spent, bal: earned - spent }; }
@@ -790,45 +834,40 @@ function applyFreezes() { // a missed day right after a streak is covered automa
   for (const g of gap) r.frozen[g] = 1; r.freezes -= gap.length; save(); setTimeout(() => toast(`A streak freeze saved your streak${gap.length > 1 ? ` (${gap.length} days)` : ''}`), 400);
 }
 function weekReport(ws) {
-  const tk = todayK(), days = [...Array(7)].map((_, i) => addK(ws, i)).filter(k => k < tk && k >= S.start), n = days.length || 1; // today is still in progress, so it isn't graded
-  // each goal is graded on the days it has data for (missing logs show in the detail and in Logging), and only from when its tracking began
-  const rate = (f, ds = days, unit = 'days') => { const v = ds.map(f).filter(x => x != null); if (!v.length) return null; const ok = v.filter(Boolean).length, miss = ds.length - v.length; return [ok / v.length, `${ok} of ${v.length} ${unit}${miss ? ` · ${miss} not logged` : ''}`]; };
-  const from = d => days.filter(k => k >= d), wn = days.filter(k => peek(k)?.workout).length, sd = days.filter(k => k >= S.settings.studyStart);
-  const meals = days.reduce((a, k) => { const [x, y] = mealsOnPlan(k); return [a[0] + x, a[1] + y]; }, [0, 0]);
-  const wGoal = wkMinFor(ws), wDue = addK(ws, 6) < tk ? wGoal : Math.max(1, Math.round(wGoal * days.length / 7)); // a week in progress is judged on its share of the goal so far
-  const GR = (l, r, tip) => [l, r ? r[0] : null, tip, r ? r[1] : ''];
-  const G = [
-    GR('Logging', rate(k => items(peek(k)).length > 0 || !!peek(k)?.total), 'Log something every day, even a messy day'),
-    GR('Calories', rate(k => metrics(k).cal), 'Plan dinner around what is left, the Food tab shows it'),
-    GR('Protein', rate(k => metrics(k).prot), 'Add paneer, eggs, Greek yogurt or a SuperYou scoop'),
-    GR('Steps', rate(k => metrics(k).steps), 'A 15-minute walk after lunch adds about 1,500 steps'),
-    ['Home food', meals[1] ? meals[0] / meals[1] : null, 'Plan one easy home dinner for your busiest day', `${meals[0]} of ${meals[1]} meals`],
-    GR('Study', rate(k => metrics(k).study, sd), 'Same time every day, after dinner: just 25 minutes'),
-    ['Workouts', addK(ws, 6) >= '2026-12-16' && days.length ? Math.min(1, wn / wDue) : null, 'Put Day 1 and Day 2 in your calendar like meetings', `${wn} of ${wGoal} this week`],
-    GR('Move breaks', rate(k => moved(k) >= moveGoal(k), from('2026-12-16')), 'When the reminder rings, stand up before you tap it away'),
-    GR('Bedtime', rate(k => { const b = nightOf(k)?.bed; return b ? bedOnTime(b) : null; }, from('2026-12-15'), 'nights'), 'Phone on charge outside the bed at 11'),
-    GR('Sleep', rate(k => { const v = nightOf(k)?.sleep; return v == null ? null : v >= slGoal(); }, from('2026-12-15'), 'nights'), 'Earlier bedtime is the easiest fix')]
-    .filter(g => g[1] != null);
-  const grade = v => v >= .85 ? 'A' : v >= .7 ? 'B' : v >= .5 ? 'C' : 'D';
+  const tk = todayK(), days = [...Array(7)].map((_, i) => addK(ws, i)).filter(k => k < tk && k >= S.start); // today is still in progress
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const T = days.map(totals).filter(t => t && t.kcal), kc = mean(T.map(t => t.kcal)), pr = mean(T.filter(t => t.p != null).map(t => t.p));
+  const st = mean(days.map(k => peek(k)?.steps).filter(v => v != null));
+  const plan = days.filter(k => k < RSTART() ? k >= S.settings.studyStart : !!topicOf(k)), sDone = days.filter(k => studyWin(peek(k))).length;
+  const wn = days.filter(k => peek(k)?.workout).length, wins = days.filter(k => dayWin(k) === true).length;
+  const wAvg = from => mean([...Array(7)].map((_, i) => peek(addK(from, i))).filter(d => d && d.weight != null && !d.weightEst).map(d => d.weight));
+  const w = wAvg(ws), w0 = wAvg(addK(ws, -7));
   const pts = days.map(k => [k, dayPoints(k).total]), best = pts.reduce((a, b) => b[1] > a[1] ? b : a, [null, -1]);
-  const overall = G.reduce((a, g) => a + g[1], 0) / (G.length || 1), focus = [...G].sort((a, b) => a[1] - b[1])[0];
-  return { days, G, grade, overall, best, pts: pts.reduce((a, b) => a + b[1], 0), focus, done: addK(ws, 6) < tk };
+  return { days, kc, pr, st, plan: plan.length, sDone, wn, wins, w, w0, best, pts: pts.reduce((a, b) => a + b[1], 0), done: addK(ws, 6) < tk };
 }
-const GCOL = { A: ['var(--mintL)', 'var(--mintD)'], B: ['var(--lilL)', 'var(--lilD)'], C: ['#FFF1EC', '#993C1D'], D: ['var(--redL)', 'var(--redT)'] };
 function reportCard(ws, nav) {
-  const R = weekReport(ws), g = R.grade(R.overall), [bg, fg] = GCOL[g];
-  return `<div class="cd"><div class="rw"><div><p class="t">Week report</p><p class="s">${fmt(ws, { day: 'numeric', month: 'short' })} – ${fmt(addK(ws, 6), { day: 'numeric', month: 'short' })}${R.done ? '' : ` · first ${R.days.length} day${R.days.length === 1 ? '' : 's'}`}</p></div>
-    <div class="rw" style="gap:6px">${nav ? `<button class="ib" data-wr="-7" aria-label="Previous week" style="width:36px;height:36px;background:#FFF8F5">${ICON.chevL}</button>` : ''}<span style="width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;background:${bg};color:${fg}">${g}</span>${nav ? `<button class="ib" data-wr="7" aria-label="Next week" style="width:36px;height:36px;background:#FFF8F5" ${R.done ? '' : 'disabled style="opacity:.35;width:36px;height:36px"'}>${ICON.chevR}</button>` : ''}</div></div>
-    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px">${R.G.map(([l, v, , dt]) => { const x = R.grade(v), [b2, f2] = GCOL[x]; return `<div style="background:${b2};border-radius:12px;padding:6px 8px"><p style="margin:0;font-size:12px;font-weight:700;color:${f2}">${l}</p><p style="margin:0;font-size:18px;font-weight:800;color:${f2}">${x} <span style="font-size:12px;font-weight:700">${r0(v * 100)}%</span></p>${dt ? `<p style="margin:0;font-size:11px;font-weight:600;color:${f2};opacity:.85">${dt}</p>` : ''}</div>`; }).join('')}</div>
-    <p class="s" style="margin-top:10px">${R.pts} points this week${R.best[0] && R.best[1] > 0 ? ` · best day ${fmt(R.best[0], { weekday: 'long' })} (${R.best[1]})` : ''}</p>
-    ${R.focus ? `<p style="margin:6px 0 0;font-size:14px"><b>Focus next:</b> ${R.focus[0]}. ${R.focus[2]}.</p>` : ''}</div>`;
+  const R = weekReport(ws), s = S.settings, n = R.days.length;
+  const tile = (l, v, sub, ok) => `<div style="background:${ok ? 'var(--mintL)' : '#FFF8F5'};border-radius:12px;padding:8px 10px"><p style="margin:0;font-size:12px;font-weight:700;color:${ok ? 'var(--mintD)' : 'var(--mute)'}">${l}</p><p style="margin:0;font-size:18px;font-weight:800;color:${ok ? 'var(--mintT)' : 'var(--ink)'}">${v}</p><p style="margin:0;font-size:11px;color:var(--mute)">${sub}</p></div>`;
+  const dw = R.w != null && R.w0 != null ? r1(R.w - R.w0) : null;
+  return `<div class="cd"><div class="rw"><div><p class="t">Your week in numbers</p><p class="s">${fmt(ws, { day: 'numeric', month: 'short' })} – ${fmt(addK(ws, 6), { day: 'numeric', month: 'short' })}${R.done ? '' : ` · first ${n} day${n === 1 ? '' : 's'}`}</p></div>
+    ${nav ? `<div class="rw" style="gap:6px"><button class="ib" data-wr="-7" aria-label="Previous week" style="width:36px;height:36px;background:#FFF8F5">${ICON.chevL}</button><button class="ib" data-wr="7" aria-label="Next week" style="width:36px;height:36px;background:#FFF8F5" ${R.done ? '' : 'disabled'}>${ICON.chevR}</button></div>` : ''}</div>
+    ${n ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px">
+      ${tile('Day wins', `${R.wins} of ${n}`, 'food + study + sleep', R.wins >= Math.ceil(n * .6))}
+      ${tile('Calories a day', R.kc == null ? '–' : r0(R.kc).toLocaleString('en-IN'), `avg · good ${kLo()}–${kHi()}`, R.kc != null && R.kc >= kLo() && R.kc <= kHi())}
+      ${tile('Protein a day', R.pr == null ? '–' : r0(R.pr) + ' g', `avg · good from ${pMin()} g`, R.pr != null && R.pr >= pMin())}
+      ${tile('Steps a day', R.st == null ? '–' : r0(R.st).toLocaleString('en-IN'), `avg · goal ${stepGoal(ws).toLocaleString('en-IN')}`, R.st != null && R.st >= stepGoal(ws))}
+      ${tile('Study days', `${R.sDone} of ${R.plan}`, '25 min or more', R.plan && R.sDone >= R.plan * .6)}
+      ${tile('Workouts', `${R.wn} of ${s.wkMin}`, 'Thu and Sun', R.wn >= s.wkMin)}
+      ${tile('Weight, weekly avg', R.w == null ? '–' : r1(R.w) + ' kg', dw == null ? 'needs a weigh-in each week' : `${dw > 0 ? '+' : dw < 0 ? '−' : '±'}${Math.abs(dw)} kg vs last week`, dw != null && dw <= 0)}
+    </div>` : '<p class="s" style="margin-top:8px">Nothing to show yet this week.</p>'}
+    <p class="s" style="margin-top:10px">${R.pts} points this week${R.best[0] && R.best[1] > 0 ? ` · best day ${fmt(R.best[0], { weekday: 'long' })} (${R.best[1]})` : ''}. Averages, not grades: one off day doesn't undo a good week.</p></div>`;
 }
 let repWs = null;
 function renderGameCards() {
   const tk = todayK(), P = pointsAll(), L = levelOf(P.earned), today = dayPoints(tk), r = S.rewards || {};
-  $('t-period').innerHTML = onPeriod(tk) ? `<div class="cd" style="background:var(--pinkL)"><p class="t" style="color:var(--pinkT)">Period mode, take it easy</p><p class="s" style="color:#993556;margin-top:2px">Easier goals today: ${stepEff(tk).toLocaleString('en-IN')} steps, ${moveGoal(tk)} move breaks, ${wkMinFor(tk)} workout${wkMinFor(tk) > 1 ? 's' : ''} this week. Points count the same.</p></div>` : '';
+  $('t-period').innerHTML = onPeriod(tk) ? `<div class="cd" style="background:var(--pinkL)"><p class="t" style="color:var(--pinkT)">Period mode, take it easy</p><p class="s" style="color:#993556;margin-top:2px">Easier goals today: ${stepEff(tk).toLocaleString('en-IN')} steps, ${moveGoal(tk) || 'no'} move breaks, ${wkMinFor(tk)} workout${wkMinFor(tk) > 1 ? 's' : ''} this week. Points count the same.</p></div>` : '';
   $('t-pts').innerHTML = `<button class="cd" data-open-rw style="display:block;width:100%;text-align:left;background:var(--lilL)"><div class="rw"><div><p class="s" style="color:var(--lilD)">Level ${L.i + 1} · ${L.name}</p><p style="margin:0;font-size:28px;font-weight:800;color:var(--lilT);line-height:1.1">${P.bal.toLocaleString('en-IN')} <span style="font-size:15px">points</span></p></div><span class="pill" style="background:#fff;color:var(--lilD)">+${today.total} today</span></div>
-    <div class="bar" style="background:#fff;margin-top:8px"><i style="width:${L.to ? (P.earned - L.from) / (L.to - L.from) * 100 : 100}%;background:var(--lilD)"></i></div><p class="s" style="margin-top:4px;color:var(--lilD)">${L.to ? `${(L.to - P.earned).toLocaleString('en-IN')} to ${LEVELS[L.i + 1][1]}` : 'Top level reached'} · ${r.freezes || 0} freeze${(r.freezes || 0) === 1 ? '' : 's'} · tap for rewards</p></button>`;
+    <div class="bar" style="background:#fff;margin-top:8px"><i style="width:${L.to ? (P.earned - L.from) / (L.to - L.from) * 100 : 100}%;background:var(--lilD)"></i></div><p class="s" style="margin-top:4px;color:var(--lilD)">${L.to ? `${(L.to - P.earned).toLocaleString('en-IN')} to ${LEVELS[L.i + 1][1]}` : 'Top level reached'} ${r.freezes && tk < RSTART() ? ` · ${r.freezes} freeze${r.freezes === 1 ? '' : 's'}` : ''} · tap for rewards</p></button>`;
   const dow = parse(tk).getDay();
   $('t-coach').innerHTML = coachCard();
   $('t-report').innerHTML = dow === 0 ? reportCard(weekStart(tk), false) : dow === 1 ? reportCard(addK(weekStart(tk), -7), false) : '';
@@ -839,7 +878,7 @@ function renderRewards() {
   $('v-rewards').innerHTML = `<div class="hd"><div><button class="s" data-back style="font-weight:800;color:var(--peachD)">‹ Back to Today</button><h1>Rewards</h1></div></div>
   <div class="cd" style="background:var(--lilL)"><p class="s" style="color:var(--lilD)">Level ${L.i + 1} · ${L.name}</p><p style="margin:0;font-size:40px;font-weight:800;color:var(--lilT);line-height:1.1">${P.bal.toLocaleString('en-IN')} <span style="font-size:17px">points to spend</span></p>
    <div class="bar" style="background:#fff;margin-top:8px"><i style="width:${L.to ? (P.earned - L.from) / (L.to - L.from) * 100 : 100}%;background:var(--lilD)"></i></div><p class="s" style="margin-top:4px;color:var(--lilD)">${P.earned.toLocaleString('en-IN')} earned in all${L.to ? ` · ${(L.to - P.earned).toLocaleString('en-IN')} more to reach ${LEVELS[L.i + 1][1]}` : ''}</p></div>
-  <div class="cd"><p class="t">Spend your points</p>${SHOP.map(x => { const can = P.bal >= x.cost && !(x.id === 'freeze' && r.freezes >= 3); return `<div class="rw" style="padding:10px 0;border-top:1px solid #F5EAE5"><div style="flex:1"><p style="margin:0;font-weight:800">${x.name}</p><p class="s">${x.sub}</p><p class="s" style="margin-top:2px;font-weight:700;color:var(--lilD)">${x.id === 'freeze' ? `You have ${r.freezes || 0}` : x.id === 'dessert' ? `This week: ${Math.max(0, dessertAllow(ws) - dessertStatus(tk).used)} of ${dessertAllow(ws)} left` : `This week: ${Math.max(0, cheatAllow(ws) - cs.used)} of ${cheatAllow(ws)} left`}</p></div><button class="btn sm" data-buy="${x.id}" style="${can ? 'background:var(--lilD)' : 'background:#EEE;color:#AAA'}" ${can ? '' : 'disabled'}>${x.cost}</button></div>`; }).join('')}</div>
+  <div class="cd"><p class="t">Spend your points</p>${SHOP.filter(x => x.id !== 'freeze' || tk < RSTART()).map(x => { const can = P.bal >= x.cost && !(x.id === 'freeze' && r.freezes >= 3); return `<div class="rw" style="padding:10px 0;border-top:1px solid #F5EAE5"><div style="flex:1"><p style="margin:0;font-weight:800">${x.name}</p><p class="s">${x.sub}</p><p class="s" style="margin-top:2px;font-weight:700;color:var(--lilD)">${x.id === 'freeze' ? `You have ${r.freezes || 0}` : x.id === 'dessert' ? `This week: ${Math.max(0, dessertAllow(ws) - dessertStatus(tk).used)} of ${dessertAllow(ws)} left` : `This week: ${Math.max(0, cheatAllow(ws) - cs.used)} of ${cheatAllow(ws)} left`}</p></div><button class="btn sm" data-buy="${x.id}" style="${can ? 'background:var(--lilD)' : 'background:#EEE;color:#AAA'}" ${can ? '' : 'disabled'}>${x.cost}</button></div>`; }).join('')}</div>
   <div class="cd"><div class="rw"><p class="t">Today</p><span class="pill" style="background:var(--lilL);color:var(--lilD)">+${today.total}</span></div>${today.items.length ? today.items.map(([l, p]) => `<div class="rw" style="padding:6px 0;border-top:1px solid #F5EAE5"><span>${esc(l)}</span><b style="color:var(--lilD)">+${p}</b></div>`).join('') : '<p class="empty">Hit a goal to earn your first points today.</p>'}</div>
   ${reportCard(repWs || (weekStart(tk) < tk ? weekStart(tk) : addK(weekStart(tk), -7)), true)}
   <div class="cd"><p class="t">How to earn</p>${[['Calories in your good range', 10], ['Protein goal', 10], ['Steps goal', 10], ['All food home-made or planned', 10], ['Morning weigh-in', 5], [`Study session (${winMin()} min)`, 8], ['Each full course hour (bonus)', 8], ['Each lecture finished', 5], ['Logged workout', 30], ['Move breaks goal', 10], ['In bed on time', 10], ['7 hours of sleep', 5], ['Perfect day bonus', 25]].map(([l, p]) => `<div class="rw" style="padding:5px 0;border-top:1px solid #F5EAE5;font-size:14px"><span>${l}</span><b>+${p}</b></div>`).join('')}<p class="s" style="margin-top:6px">On period days the step, move and workout goals are easier, and points count the same.</p></div>
@@ -874,7 +913,7 @@ function coachData(N = 14) {
     ['Steps', rate(k => metrics(k).steps), 'Steps goal hit most days', 'A 15-minute walk after lunch adds about 1,500 steps'],
     ['Home food', (() => { let ok = 0, n = 0; for (const k of days) { const [a, b] = mealsOnPlan(k); ok += a; n += b; } return n >= 3 ? { r: ok / n, n, hit: ok, unit: 'meals' } : null; })(), 'Eating home food or planned meals', 'Pick one easy home dinner for your busiest day'],
     ['Study', rate(k => metrics(k).study, sd), 'At least one study session most days', 'Same time every day, 25 minutes. On tired days, one short Java video counts'],
-    ['Move breaks', rate(k => moved(k) >= moveGoal(k), since('2026-12-16')), 'Standing up for your move breaks', 'When the reminder rings, stand up before you dismiss it'],
+    ['Move breaks', rate(k => moveGoal(k) ? moved(k) >= moveGoal(k) : null, since('2026-12-16')), 'Standing up for your move breaks', 'When the reminder rings, stand up before you dismiss it'],
     ['Bedtime', rate(k => { const b = nightOf(k)?.bed; return b ? bedOnTime(b) : null; }, since('2026-12-15')), 'In bed on time', 'Phone on charge outside the bed 30 minutes before bedtime'],
     ['Sleep', rate(k => { const s = nightOf(k)?.sleep; return s == null ? null : s >= slGoal(); }, since('2026-12-15')), `${slGoal()}+ hours of sleep`, 'An earlier bedtime is the easiest fix']
   ].filter(g => g[1]);
@@ -992,7 +1031,7 @@ function renderSettings() {
     <div style="display:grid;gap:8px;margin-top:8px">${f('sy-url', 'Project URL', c.url || '', 'url', 'placeholder="https://xxxx.supabase.co"')}${f('sy-key', 'Anon public key', c.key || '', 'text')}${f('sy-email', 'Email', c.email || '', 'email', 'type="email" autocomplete="email"')}<label class="s" style="display:block">Password<input id="sy-pw" type="password" autocomplete="current-password"></label></div>
     <div class="rw" style="margin-top:8px;flex-wrap:wrap;justify-content:flex-start;gap:6px"><button class="btn sm" id="sy-in">Sign in</button><button class="btn sm sec" id="sy-up">Create account</button><button class="btn sm sec" id="sy-now">Sync now</button><button class="btn sm sec" id="sy-out">Sign out</button></div>
     <p class="s" id="sync-msg" style="margin-top:8px;font-weight:800;color:var(--peachD)">${esc(syncMsg || (c.url ? '' : 'Not set up'))}</p></div>
-  <p class="s" style="margin:0 4px 10px">App version 25 · 20 Dec</p>
+  <p class="s" style="margin:0 4px 10px">App version 26 · 20 Dec</p>
   <div class="cd"><p class="t">Backup</p><p class="s">Keep a copy in Files or your email now and then.</p><div class="rw" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" id="bk-dl">Download backup</button><button class="btn sm sec" id="bk-cp">Copy backup</button></div>
     <label class="btn sm sec" style="display:inline-flex;align-items:center;margin-top:8px">Restore from a file<input type="file" accept=".json,application/json" data-restore style="display:none"></label>
     <details style="margin-top:8px"><summary class="s" style="font-weight:800">Or paste backup text</summary><textarea id="bk-in" rows="3" style="margin-top:6px" placeholder="Paste backup text"></textarea><button class="btn sm sec" id="bk-rs" style="margin-top:6px">Restore</button></details></div>`;

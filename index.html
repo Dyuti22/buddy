@@ -86,7 +86,7 @@ details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-
 .wins{display:grid;grid-template-columns:86px repeat(7,minmax(0,1fr));gap:4px 2px;align-items:center;font-size:13px;margin-top:8px}
 .wins b{font-weight:700}.wins .h{text-align:center;font-size:12px;color:var(--mute)}
 .ck{width:24px;height:24px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
-.ck.y{background:#9FE1CB;color:#04342C}.ck.n{background:#F7E3DD}.ck.h{background:var(--pinkM);color:var(--pinkT)}.ck.q{border:1.5px dashed #E4C9C1}.ck.x{color:#D9C4BD}
+.ck.y{background:#9FE1CB;color:#04342C}.ck.n{background:#F7E3DD}.ck.h{background:var(--pinkM);color:var(--pinkT)}.ck.q{border:1.5px dashed #E4C9C1}.ck.x{color:#D9C4BD}.ck.w{background:var(--peachD);color:#fff;font-size:14px}.wk .pl:not(.y) span{box-shadow:inset 0 0 0 2px #9FE1CB}.wk .pl.tdy:not(.y) span{box-shadow:inset 0 0 0 2px var(--mintD)}
 .td{display:flex;gap:6px;align-items:center;padding:7px 0;border-top:1px solid #F5EAE5;width:100%}
 .bx{width:30px;height:30px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:16px}
 .tick{width:28px;height:28px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;border:2px solid #E4D3CC;color:#fff;font-weight:800}
@@ -99,11 +99,12 @@ details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-
   <div id="t-welcome"></div>
   <div id="t-period"></div>
   <div class="cd day"><div class="rw"><div><p style="margin:0;font-size:36px;font-weight:800;color:var(--peachT);line-height:1" id="t-dayn"></p><p class="s" style="color:#993C1D" id="t-daysub"></p><p style="margin:8px 0 0;font-size:14px;font-weight:800;color:#993C1D" id="t-streak"></p></div><span id="t-dayring"></span></div></div>
+  <div id="t-routine"></div>
   <div id="t-pts"></div>
   <div id="t-report"></div>
   <div id="t-coach"></div>
   <div class="cd"><div class="rings" id="t-rings"></div></div>
-  <div class="cd"><div class="rw"><p class="t">Little wins</p><span class="s">last 7 days</span></div><div class="wins" id="t-wins"></div><p class="s" style="margin-top:8px">Heart: planned cheat meal. Dashed: still to do today. Dot: not logged.</p></div>
+  <div class="cd"><div class="rw"><p class="t">Little wins</p><span class="s">last 7 days</span></div><div class="wins" id="t-wins"></div><p class="s" style="margin-top:8px">Star: day win (food in range with protein, 25 min study, 7 h sleep). Steps, home food, workout and moves are extra credit, so they never count as a miss. Heart: planned cheat meal. Dashed: still to do today.</p></div>
   <div class="cd" style="background:#FFF1EC"><div class="rw"><p class="t" style="color:#993C1D">Move breaks</p><span class="pill" style="background:#fff;color:#993C1D" id="t-mvc"></span></div><div class="mv" id="t-mv"></div><p class="s" style="margin-top:6px;color:#993C1D" id="t-mvs"></p></div>
   <div class="cd" style="background:var(--mintL)"><div class="rw"><p class="t" style="color:var(--mintT)">Workouts this week</p><span class="pill" style="background:#fff;color:var(--mintD)" id="t-wkc"></span></div><div class="wk" id="t-wk"></div><p class="s" style="margin-top:6px;color:var(--mintD)">Tap to open your workout log</p></div>
   <div class="cd" style="background:var(--lilL)"><div class="rw"><p class="t" style="color:var(--lilT)">Study today</p><span class="pill" style="background:#fff;color:var(--lilD)" id="t-stc"></span></div><div id="t-st"></div></div>
